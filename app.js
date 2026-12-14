@@ -425,6 +425,20 @@ function randomFirst() {
   mutate(`${g.players[i].name} goes first`, gg => { gg.activeIndex = i; gg.firstIndex = i; gg.turnStarted = Date.now(); });
 }
 let lastPuckPress = 0;
+let passBtns = [];
+let lastPass = 0;
+// The side buttons and Next turn: ignore a second press within a second (two players tapping at once).
+function passTurn() {
+  if (!S.live) return;
+  const now = Date.now();
+  if (now - lastPass < 1000) return;
+  lastPass = now; nextTurn();
+}
+function nextAliveIndex(g) {
+  const n = g.players.length; let i = g.activeIndex;
+  for (let k = 0; k < n; k++) { i = (i + 1) % n; if (!outReason(g, g.players[i])) return i; }
+  return g.activeIndex;
+}
 function puckPressed() {
   if (!S.live) return;
   const now = Date.now();
@@ -1535,20 +1549,32 @@ function renderTable() {
   if (top.length) table.append(el('div', { class: 'trow' }, top.map(p => buildPanel(p, true))));
   table.append(buildControls());
   table.append(el('div', { class: 'trow' }, bottom.map(p => buildPanel(p, false))));
+  // Big pass-turn buttons down both edges, for when no Turn Puck is connected.
+  passBtns = ['left', 'right'].map(side => {
+    const nxt = el('small'), b = el('button', { class: 'passbtn ' + side, type: 'button' }, el('span', { class: 'pt' }, el('b', { text: 'Pass turn' }), nxt));
+    b.addEventListener('click', () => { ensureAudio(); passTurn(); });
+    b._next = nxt;
+    table.append(b);
+    return b;
+  });
   app.append(table);
   updateGame();
 }
+// Several players tapping at once looks like a pinch to iOS, which then cancels the taps.
+// On the table, stop the browser from treating multi-finger touches as gestures.
+['gesturestart', 'gesturechange'].forEach(t => document.addEventListener(t, e => { if (route().name === 'play') e.preventDefault(); }, { passive: false }));
+document.addEventListener('touchmove', e => { if (route().name === 'play' && e.touches.length > 1) e.preventDefault(); }, { passive: false });
 function holdButton(cls, sym, label, sign, id) {
   const b = el('button', { class: 'tap ' + cls, type: 'button', 'aria-label': `${label} (tap for 1, hold for 10)` }, el('span', { 'aria-hidden': 'true', text: sym }));
   let t = null, rep = null, held = false;
   const stop = () => { clearTimeout(t); clearInterval(rep); t = null; rep = null; };
   b.addEventListener('pointerdown', e => {
     e.preventDefault(); ensureAudio(); held = false; stop();
+    try { b.setPointerCapture(e.pointerId); } catch (err) {}
     t = setTimeout(() => { held = true; adjustLife(id, 10 * sign); rep = setInterval(() => adjustLife(id, 10 * sign), 650); }, 450);
   });
   b.addEventListener('pointerup', () => { const wasHeld = held; const pend = t || rep; stop(); if (pend && !wasHeld) adjustLife(id, sign); });
   b.addEventListener('pointercancel', stop);
-  b.addEventListener('pointerleave', stop);
   b.addEventListener('contextmenu', e => e.preventDefault());
   b.addEventListener('keydown', e => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); adjustLife(id, sign); } });
   return b;
@@ -1573,7 +1599,7 @@ function buildControls() {
   const btn = (ic, label, cls, fn) => el('button', { class: 'btn ' + (cls || ''), type: 'button', onclick: fn, 'aria-label': label }, icon(ic), el('span', { class: 'lbl', text: label }));
   const end = btn('flag', 'End', '', openEnd), undoB = btn('undo', 'Undo', '', undo), first = btn('dice', 'Random first', '', randomFirst);
   const small = el('small'), who = el('b');
-  const next = btn('next', 'Next turn', 'light', () => { ensureAudio(); nextTurn(); });
+  const next = btn('next', 'Next turn', 'light', () => { ensureAudio(); passTurn(); });
   const tclock = el('b', { class: 'num' }), gclock = el('small', { class: 'num' });
   const dot = el('span', { class: 'puckdot' });
   const puck = el('button', { class: 'btn', type: 'button', onclick: openPuck, 'aria-label': 'Turn puck' }, dot, el('span', { class: 'lbl', text: 'Puck' }));
@@ -1614,6 +1640,16 @@ function updateControls() {
     ctl.end.lastChild.textContent = ls ? 'End game' : 'End';
     ctl.undoB.disabled = !undoStack.length;
     ctl.first.hidden = g.turn !== 1;
+    const showPass = Puck.status !== 'connected';
+    const tableEl = document.querySelector('.table');
+    if (tableEl) tableEl.classList.toggle('has-pass', showPass);
+    const nxt = g.players[nextAliveIndex(g)];
+    for (const b of passBtns) {
+      b.hidden = !showPass;
+      b.style.setProperty('--pc', act ? pal(act.color).css : '#333');
+      b.setAttribute('aria-label', `Pass the turn${act ? ' (' + act.name + '’s turn now)' : ''}${nxt ? ', next is ' + nxt.name : ''}`);
+      b._next.textContent = nxt ? 'Next: ' + nxt.name : '';
+    }
     ctl.dot.className = 'puckdot' + (Puck.status === 'connected' ? ' on' : /ing/.test(Puck.status) ? ' busy' : '');
     ctl.puck.setAttribute('aria-label', 'Turn puck: ' + (Puck.supported ? Puck.label() : 'not available in this browser'));
     updateClocks(Date.now());

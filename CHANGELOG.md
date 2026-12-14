@@ -3,6 +3,15 @@
 Versions follow MAJOR.MINOR.PATCH: bug fixes bump PATCH, new features bump MINOR.
 The version lives in `version.js`.
 
+## 0.3.0 (December 14, 2026)
+
+### New
+- Big **Pass turn** buttons down both edges of the table, in the active player's colour, showing who's next. They appear whenever the Turn Puck isn't connected and hide while it is.
+- A second press within a second is ignored, so two players hitting Pass turn at the same moment only pass once.
+
+### Fixed
+- Several players can now tap their life totals at the same time. iPad was treating multiple fingers as a pinch gesture and cancelling the taps.
+
 ## 0.2.0 (December 14, 2026)
 
 ### New
