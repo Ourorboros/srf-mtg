@@ -33,11 +33,11 @@ Tap the **gear** (top right) → **Start a new season** to close the current one
 
 ## Turn Puck
 
-Open your address in the **Bluefy** browser, then go to **Puck → Connect puck** (on the table) or **Settings → Turn Puck**. Safari can't do Bluetooth; everything else works there. You can also **Share → Add to Home Screen** to get a full-screen app.
+The puck connects over Wi-Fi through a free online relay, so it works in any browser, Safari and the Home Screen app included. The [puck guide](puck/README.md) covers building it, setting up the relay, and connecting it under **gear → Turn Puck**.
 
 ## Your data
 
-All your data stays in that one browser on that one device. Safari and Bluefy keep separate copies. Tap the **Backup** button (top right, with an orange dot when one is due) and choose **Save to Files → iCloud Drive**. To move everything to another device, AirDrop that file and use **gear → Restore or import** there. You can merge it in, or make an exact copy. **Export CSV** gives one row per player per game.
+All your data stays in that one browser on that one device. Each browser keeps its own copy, and on iPad the Home Screen app keeps a separate copy from Safari. Tap the **Backup** button (top right, with an orange dot when one is due) and choose **Save to Files → iCloud Drive**. To move everything to another device, AirDrop that file and use **gear → Restore or import** there. You can merge it in, or make an exact copy. **Export CSV** gives one row per player per game.
 
 Commander search and card art come from Scryfall and need an internet connection. Art you've already seen is cached for offline use.
 
@@ -57,6 +57,6 @@ Games are matched by their unique id and are never added twice. Players with the
 
 ## Tests
 
-The `tests/` folder has an automated browser test for every feature: the table, life totals, multi-touch, counters, turns, the puck (with a fake Bluetooth device), turn times, stats, seasons, backups and multi-device merging, sounds, versions and iPad behaviour. They run on GitHub automatically after every push (the **Actions** tab shows the results).
+The `tests/` folder has an automated browser test for every feature: the table, life totals, multi-touch, counters, turns, the Wi-Fi puck (with a real MQTT relay and a simulated puck), turn times, stats, seasons, backups and multi-device merging, sounds, versions and iPad behaviour. They run on GitHub automatically after every push (the **Actions** tab shows the results).
 
 To run them on a computer: install Node.js, then run `npm install`, `npx playwright install chromium` and `npm test`.

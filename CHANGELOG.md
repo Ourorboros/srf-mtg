@@ -3,6 +3,21 @@
 Versions follow MAJOR.MINOR.PATCH: bug fixes bump PATCH, new features bump MINOR.
 The version lives in `version.js`.
 
+## 0.7.0 (December 14, 2026)
+
+### Changed
+- **The Turn Puck now uses Wi-Fi instead of Bluetooth.** The puck and the app both connect to a free online relay (an MQTT broker, such as HiveMQ Cloud) and talk through it.
+  - Works in any browser: Safari, the Home Screen app, Android, laptops. Bluefy is no longer needed.
+  - The app reconnects to the puck by itself whenever it opens, with no pairing step.
+  - Set up under gear → Turn Puck: relay address, username, password, and the puck's six-character code.
+  - Relay login details stay on each device and are never included in backups.
+  - If the app closes unexpectedly mid-game, the relay tells the puck to go dark.
+- New puck firmware (`puck/firmware`) with a Wi-Fi setup page and ring colours that show the connection state. Hold the button for 5 seconds to change Wi-Fi.
+- The puck's firmware, case, parts list and guide now live in the repository's `puck/` folder.
+
+### Removed
+- Bluetooth puck support.
+
 ## 0.6.0 (December 14, 2026)
 
 ### New

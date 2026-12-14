@@ -8,6 +8,9 @@
     "test:report": "playwright show-report"
   },
   "devDependencies": {
-    "@playwright/test": "1.66.0"
+    "@playwright/test": "1.66.0",
+    "aedes": "^0.51.3",
+    "mqtt": "^5.17.0",
+    "ws": "^8.23.2"
   }
 }

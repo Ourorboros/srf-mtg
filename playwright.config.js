@@ -23,10 +23,19 @@ module.exports = defineConfig({
     screenshot: 'only-on-failure',
   },
   projects: [{ name: 'ipad-landscape', use: { browserName: 'chromium' } }],
-  webServer: {
-    command: `node tests/server.mjs`,
-    env: { PORT: String(PORT) },
-    url: `http://localhost:${PORT}/index.html`,
-    reuseExistingServer: !process.env.CI,
-  },
+  webServer: [
+    {
+      command: `node tests/server.mjs`,
+      env: { PORT: String(PORT) },
+      url: `http://localhost:${PORT}/index.html`,
+      reuseExistingServer: !process.env.CI,
+    },
+    {
+      // A real MQTT broker over WebSocket, standing in for HiveMQ Cloud in the Turn Puck tests.
+      command: `node tests/broker.mjs`,
+      env: { BROKER_PORT: '4174' },
+      url: 'http://localhost:4174/',
+      reuseExistingServer: !process.env.CI,
+    },
+  ],
 });

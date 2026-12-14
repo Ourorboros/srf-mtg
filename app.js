@@ -8,9 +8,6 @@
 const KEY = 'dialcounter.v2';
 const APP_VERSION = window.APP_VERSION || 'dev';
 const REPO_URL = 'https://github.com/Ourorboros/srf-mtg';
-const SERVICE = '209de469-cf88-489a-83e7-274359997c71';
-const PRESS   = '5445aa68-128f-4c88-a923-f4a276bd4344';
-const STATE   = 'e12239db-31ca-4ab6-9f1d-6a10af16c8a7';
 
 const PALETTE = [
   { name: 'Red',    css: '#9e2a26', led: [255, 20, 10] },
@@ -632,72 +629,149 @@ async function keepAwake(on) {
 document.addEventListener('visibilitychange', () => { if (!document.hidden && S.live && route().name === 'play') keepAwake(true); });
 
 // =====================================================================
-// Turn Puck (Web Bluetooth, e.g. in the Bluefy browser)
+// Turn Puck over Wi-Fi
+// The puck and this app both connect to an MQTT relay ("broker", e.g. a free
+// HiveMQ Cloud account) and talk through it. Topics, for puck code ABC123:
+//   asdmtg/puck/ABC123/status  puck -> app  "online" / "offline" (retained, last will)
+//   asdmtg/puck/ABC123/press   puck -> app  press counter, e.g. "17"
+//   asdmtg/puck/ABC123/state   app -> puck  "r,g,b,mode,alert" (retained)
+//        mode 0 = no game, 1 = turn running, 2 = over time; alert goes up each time the puck should alert
+// Broker login details are kept on this device only, never in backups.
 // =====================================================================
+const PUCK_KEY = 'asdmtg.puck';
+const puckConfig = () => { try { return Object.assign({ url: '', user: '', pass: '', code: '', enabled: false }, JSON.parse(localStorage.getItem(PUCK_KEY) || '{}')); } catch (e) { return { url: '', user: '', pass: '', code: '', enabled: false }; } };
+const savePuckConfig = c => { try { localStorage.setItem(PUCK_KEY, JSON.stringify(c)); } catch (e) {} };
+const normCode = s => String(s || '').toUpperCase().replace(/[^A-Z0-9]/g, '').slice(0, 8);
+function brokerUrl(s) {
+  s = String(s || '').trim();
+  if (!s) return '';
+  if (/^wss?:\/\//i.test(s)) return s;
+  s = s.replace(/^[a-z]+:\/\//i, '').replace(/\/.*$/, '');
+  return `wss://${s.includes(':') ? s : s + ':8884'}/mqtt`;
+}
+
+// A small MQTT 3.1.1 client over WebSocket: just what the puck needs (QoS 0).
+class MiniMqtt {
+  constructor({ url, clientId, user, pass, will, onMessage, onState }) {
+    Object.assign(this, { url, clientId, user, pass, will, onMessage, onState });
+    this.ws = null; this.buf = new Uint8Array(0); this.ping = null; this.pid = 1; this.ready = false; this.closed = false;
+  }
+  static str(s) { const b = new TextEncoder().encode(s); return [b.length >> 8, b.length & 255, ...b]; }
+  static len(n) { const out = []; do { let d = n % 128; n = Math.floor(n / 128); if (n > 0) d |= 128; out.push(d); } while (n > 0); return out; }
+  packet(type, body) { return new Uint8Array([type, ...MiniMqtt.len(body.length), ...body]); }
+  open() {
+    let ws;
+    try { ws = new WebSocket(this.url, ['mqtt']); } catch (e) { this.onState('error', 'That relay address doesn’t look right.'); return; }
+    this.ws = ws; ws.binaryType = 'arraybuffer';
+    ws.onopen = () => {
+      let flags = 0x02; const body = [...MiniMqtt.str('MQTT'), 4, 0, 0, 30];
+      const payload = [...MiniMqtt.str(this.clientId)];
+      if (this.will) { flags |= 0x04 | (this.will.retain ? 0x20 : 0); payload.push(...MiniMqtt.str(this.will.topic), ...MiniMqtt.str(this.will.payload)); }
+      if (this.user) { flags |= 0x80; payload.push(...MiniMqtt.str(this.user)); }
+      if (this.pass) { flags |= 0x40; payload.push(...MiniMqtt.str(this.pass)); }
+      body[7] = flags;
+      ws.send(this.packet(0x10, [...body, ...payload]));
+    };
+    ws.onmessage = e => this.read(new Uint8Array(e.data));
+    ws.onerror = () => {};
+    ws.onclose = () => { clearInterval(this.ping); const was = this.ready; this.ready = false; if (!this.closed) this.onState(was ? 'dropped' : 'unreachable'); };
+  }
+  read(chunk) {
+    const b = new Uint8Array(this.buf.length + chunk.length); b.set(this.buf); b.set(chunk, this.buf.length); this.buf = b;
+    for (;;) {
+      if (this.buf.length < 2) return;
+      let mult = 1, len = 0, i = 1, d;
+      do { if (i >= this.buf.length) return; d = this.buf[i++]; len += (d & 127) * mult; mult *= 128; } while (d & 128);
+      if (this.buf.length < i + len) return;
+      const type = this.buf[0], body = this.buf.slice(i, i + len);
+      this.buf = this.buf.slice(i + len);
+      this.handle(type, body);
+    }
+  }
+  handle(type, body) {
+    const kind = type >> 4;
+    if (kind === 2) {                                   // CONNACK
+      if (body[1] === 0) { this.ready = true; this.ping = setInterval(() => this.send(new Uint8Array([0xC0, 0])), 25000); this.onState('ready'); }
+      else { this.closed = true; this.onState('refused', body[1]); try { this.ws.close(); } catch (e) {} }
+    } else if (kind === 3) {                            // PUBLISH
+      const tl = (body[0] << 8) | body[1];
+      const topic = new TextDecoder().decode(body.slice(2, 2 + tl));
+      let p = 2 + tl; if ((type >> 1) & 3) p += 2;
+      this.onMessage(topic, new TextDecoder().decode(body.slice(p)));
+    }
+  }
+  send(bytes) { if (this.ws && this.ws.readyState === 1) { this.ws.send(bytes); return true; } return false; }
+  subscribe(topic) { const id = this.pid++; return this.send(this.packet(0x82, [id >> 8, id & 255, ...MiniMqtt.str(topic), 0])); }
+  publish(topic, payload, retain) { return this.ready && this.send(this.packet(0x30 | (retain ? 1 : 0), [...MiniMqtt.str(topic), ...new TextEncoder().encode(payload)])); }
+  close() { this.closed = true; clearInterval(this.ping); try { this.send(new Uint8Array([0xE0, 0])); this.ws && this.ws.close(); } catch (e) {} }
+}
+
 const Puck = {
-  device: null, stateChar: null, status: 'off', desired: PUCK_OFF, sent: null, writing: false, lastCount: null, wanted: false, retries: 0,
-  get supported() { return !!(navigator.bluetooth && navigator.bluetooth.requestDevice); },
-  label() { return { off: 'Not connected', picking: 'Choose the puck…', connecting: 'Connecting…', connected: 'Connected', reconnecting: 'Reconnecting…', lost: 'Lost the puck' }[this.status] || this.status; },
-  set(s) { this.status = s; updateControls(); refreshSheet(); },
-  async connect() {
-    if (!this.supported) return;
-    ensureAudio(); this.set('picking');
-    try {
-      const d = await navigator.bluetooth.requestDevice({ filters: [{ services: [SERVICE] }] });
-      this.device = d; this.wanted = true;
-      d.addEventListener('gattserverdisconnected', () => this.onDrop());
-      await this.open();
-    } catch (e) {
-      this.set(this.device ? 'lost' : 'off');
-      if (e && e.name !== 'NotFoundError') toast('Couldn’t connect to the puck: ' + (e.message || e));
+  status: 'off', detail: '', client: null, desired: PUCK_OFF, sent: null, lastCount: null, retries: 0, timer: null,
+  label() {
+    return {
+      off: 'Not set up', connecting: 'Connecting to the relay…', waiting: 'Waiting for the puck. Is it switched on?',
+      connected: 'Connected', reconnecting: 'Reconnecting…', error: this.detail || 'Couldn’t connect',
+    }[this.status] || this.status;
+  },
+  set(s, detail) { this.status = s; this.detail = detail || ''; updateControls(); refreshSheet(); for (const row of puckRows) if (row.isConnected) row._redraw(); },
+  topic(part) { return `asdmtg/puck/${normCode(puckConfig().code)}/${part}`; },
+  start() {
+    const c = puckConfig();
+    this.stop(true);
+    if (!c.enabled || !c.url || !normCode(c.code)) { this.set('off'); return; }
+    this.set(this.retries ? 'reconnecting' : 'connecting');
+    const client = new MiniMqtt({
+      url: brokerUrl(c.url), user: c.user, pass: c.pass, clientId: 'asdmtg-app-' + Math.random().toString(36).slice(2, 10),
+      // If this app vanishes mid-game, the relay tells the puck to go dark.
+      will: { topic: this.topic('state'), payload: PUCK_OFF.join(','), retain: true },
+      onMessage: (topic, msg) => this.onMessage(topic, msg),
+      onState: (st, code) => this.onClientState(client, st, code),
+    });
+    this.client = client; this.sent = null; this.lastCount = null;
+    client.open();
+  },
+  stop(quiet) {
+    clearTimeout(this.timer);
+    if (this.client) { const c = this.client; this.client = null; if (c.ready) c.publish(this.topic('state'), PUCK_OFF.join(','), true); c.close(); }
+    if (!quiet) this.set('off');
+  },
+  onClientState(client, st, code) {
+    if (client !== this.client) return;
+    if (st === 'ready') {
+      this.retries = 0;
+      client.subscribe(this.topic('status')); client.subscribe(this.topic('press'));
+      this.set('waiting'); this.push();
+    } else if (st === 'refused') {
+      this.client = null;
+      this.set('error', code === 4 || code === 5 ? 'The relay refused the username or password.' : 'The relay refused the connection.');
+    } else if (st === 'error') {
+      this.client = null; this.set('error', code);
+    } else {                                            // dropped or unreachable: try again
+      this.client = null; this.retries++;
+      if (st === 'unreachable' && this.retries === 1 && !navigator.onLine) this.set('error', 'This device is offline.');
+      else this.set(this.retries > 3 && st === 'unreachable' ? 'error' : 'reconnecting', st === 'unreachable' && this.retries > 3 ? 'Can’t reach the relay. Check the address and the internet connection.' : '');
+      this.timer = setTimeout(() => this.start(), Math.min(15000, 1000 * this.retries));
     }
   },
-  async open() {
-    this.set('connecting');
-    const server = await this.device.gatt.connect();
-    const svc = await server.getPrimaryService(SERVICE);
-    const press = await svc.getCharacteristic(PRESS);
-    this.stateChar = await svc.getCharacteristic(STATE);
-    this.lastCount = null;
-    press.addEventListener('characteristicvaluechanged', ev => {
-      const v = ev.target.value && ev.target.value.byteLength ? ev.target.value.getUint8(0) : null;
-      if (v == null || v === this.lastCount) return;
-      this.lastCount = v; puckPressed();
-    });
-    await press.startNotifications();
-    this.sent = null; this.retries = 0; this.set('connected'); this.push();
-  },
-  onDrop() {
-    this.stateChar = null; this.sent = null;
-    if (!this.wanted || !this.device) { this.set('off'); return; }
-    this.set('reconnecting');
-    const again = async () => {
-      if (!this.wanted || !this.device) return;
-      try { await this.open(); }
-      catch (e) { this.retries++; if (this.retries > 40) { this.set('lost'); return; } setTimeout(again, Math.min(5000, 800 + this.retries * 300)); }
-    };
-    setTimeout(again, 600);
-  },
-  forget() {
-    this.wanted = false;
-    try { this.device && this.device.gatt && this.device.gatt.connected && this.device.gatt.disconnect(); } catch (e) {}
-    this.device = null; this.stateChar = null; this.set('off');
+  onMessage(topic, msg) {
+    if (topic === this.topic('status')) { this.set(msg.trim() === 'online' ? 'connected' : 'waiting'); if (this.status === 'connected') { this.sent = null; this.push(); } }
+    else if (topic === this.topic('press')) {
+      if (this.status !== 'connected') this.set('connected');
+      const n = msg.trim();
+      if (!n || n === this.lastCount) return;
+      this.lastCount = n; puckPressed();
+    }
   },
   update(state) { this.desired = state; this.push(); },
-  async push() {
-    if (!this.stateChar || this.writing) return;
-    if (this.sent && this.sent.join() === this.desired.join()) return;
-    const data = new Uint8Array(this.desired), want = this.desired.slice();
-    this.writing = true;
-    try {
-      const c = this.stateChar;
-      if (c.writeValueWithResponse) await c.writeValueWithResponse(data); else await c.writeValue(data);
-      this.sent = want;
-    } catch (e) { /* retried on the next tick */ }
-    this.writing = false;
-    if (this.sent && this.sent.join() !== this.desired.join()) this.push();
+  push() {
+    if (!this.client || !this.client.ready) return;
+    const want = this.desired.join(',');
+    if (this.sent === want) return;
+    if (this.client.publish(this.topic('state'), want, true)) this.sent = want;
   },
 };
+window.addEventListener('online', () => { if (puckConfig().enabled && Puck.status !== 'connected' && Puck.status !== 'waiting') { Puck.retries = 0; Puck.start(); } });
 
 // =====================================================================
 // Router & chrome
@@ -1702,14 +1776,30 @@ function puckRow() {
   const box = el('div');
   const draw = () => {
     box.textContent = '';
-    if (!Puck.supported) {
-      box.append(el('p', { class: 'muted', text: 'This browser can’t talk to Bluetooth devices. To use the Turn Puck, open this page in the free Bluefy browser. Everything else works here.' }));
-      return;
-    }
-    const dot = el('span', { class: 'puckdot' + (Puck.status === 'connected' ? ' on' : /ing/.test(Puck.status) ? ' busy' : '') });
-    box.append(el('div', { class: 'row' }, el('span', { class: 'lab', style: 'display:flex;align-items:center;gap:10px' }, dot, 'Turn Puck: ' + Puck.label()),
-      Puck.device ? el('button', { class: 'btn danger', type: 'button', onclick: () => { Puck.forget(); draw(); } }, 'Disconnect')
-        : el('button', { class: 'btn gold', type: 'button', onclick: async () => { await Puck.connect(); draw(); } }, 'Connect puck')));
+    const c = puckConfig();
+    const dot = el('span', { class: 'puckdot' + (Puck.status === 'connected' ? ' on' : /connecting|waiting|reconnecting/.test(Puck.status) ? ' busy' : '') });
+    box.append(el('div', { class: 'row' }, el('span', { class: 'lab', style: 'display:flex;align-items:center;gap:10px' }, dot,
+      'Turn Puck: ' + Puck.label() + (Puck.status === 'connected' ? ` (${normCode(c.code)})` : '')),
+      c.enabled
+        ? el('button', { class: 'btn danger', type: 'button', onclick: () => { savePuckConfig({ ...puckConfig(), enabled: false }); Puck.stop(); } }, 'Disconnect')
+        : null));
+    if (c.enabled && Puck.status !== 'error') return;
+    const f = (label, key, attrs) => {
+      const inp = el('input', Object.assign({ type: 'text', value: c[key] || '', autocomplete: 'off', autocapitalize: 'off', spellcheck: 'false', 'aria-label': label }, attrs || {}));
+      inp.addEventListener('input', () => { c[key] = inp.value; });
+      return el('label', { class: 'fld' }, el('span', { text: label }), inp);
+    };
+    box.append(el('div', { class: 'puckform' },
+      f('Relay address', 'url', { placeholder: 'e.g. abc123.s1.eu.hivemq.cloud' }),
+      f('Username', 'user'),
+      f('Password', 'pass', { type: 'password' }),
+      f('Puck code', 'code', { placeholder: 'shown when you set up the puck', autocapitalize: 'characters' })),
+      el('div', { style: 'display:flex;gap:8px;flex-wrap:wrap;margin-top:10px' },
+        el('button', { class: 'btn gold', type: 'button', onclick: () => {
+          if (!brokerUrl(c.url) || !normCode(c.code)) { toast('Fill in the relay address and the puck code.'); return; }
+          savePuckConfig({ ...c, code: normCode(c.code), enabled: true }); Puck.retries = 0; ensureAudio(); Puck.start();
+        } }, 'Connect puck')),
+      el('p', { class: 'hint', text: 'The puck and this app meet through a free online relay, so both need Wi-Fi with internet. These details stay on this device and aren’t included in backups. The setup guide is in the puck folder of the GitHub repository.' }));
   };
   draw();
   box._redraw = draw;
@@ -1833,7 +1923,7 @@ function updateControls() {
       b._next.textContent = nxt ? 'Next: ' + nxt.name : '';
     }
     ctl.dot.className = 'puckdot' + (Puck.status === 'connected' ? ' on' : /ing/.test(Puck.status) ? ' busy' : '');
-    ctl.puck.setAttribute('aria-label', 'Turn puck: ' + (Puck.supported ? Puck.label() : 'not available in this browser'));
+    ctl.puck.setAttribute('aria-label', 'Turn puck: ' + Puck.label());
     updateClocks(Date.now());
   }
   for (const row of puckRows) { if (row.isConnected) row._redraw(); else puckRows.delete(row); }
@@ -1936,6 +2026,7 @@ function openEnd() {
 // =====================================================================
 render();
 Sounds.init();
+Puck.start();
 // Register the offline cache under this version's address, so each release replaces the last.
 let swReg = null;
 if ('serviceWorker' in navigator && location.protocol === 'https:') {

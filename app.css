@@ -311,3 +311,8 @@ input,select,textarea{font-size:16px}
 .logo-ic{width:36px;height:36px;border-radius:9px;flex:none}
 .logo-t{display:flex;flex-direction:column;line-height:1.05}
 .logo-t b{font-size:19px;letter-spacing:.04em}
+/* Turn Puck (Wi-Fi) settings */
+.puckform{display:grid;grid-template-columns:repeat(auto-fit,minmax(220px,1fr));gap:10px 14px;margin-top:6px}
+.fld{display:flex;flex-direction:column;gap:4px}
+.fld>span{font-size:12px;letter-spacing:.08em;text-transform:uppercase;color:var(--mute)}
+.fld input[type=password]{min-height:44px;width:100%;padding:8px 12px;border-radius:var(--r);border:1px solid var(--line);background:#0b0b0d;color:var(--ink);font-size:16px}
