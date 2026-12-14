@@ -281,3 +281,7 @@ input[type=date]{width:100%;padding:12px 14px;background:#0b0b0e;border:1px soli
   .hdr-in{row-gap:6px}
   .nav{order:3;flex:1 1 100%;gap:2px 4px;margin:0 -8px}
 }
+/* No double-tap zoom anywhere (pinch zoom still works for accessibility) */
+html,body,*{touch-action:manipulation}
+.tap{touch-action:none}
+input,select,textarea{font-size:16px}

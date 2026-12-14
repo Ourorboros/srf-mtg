@@ -1,0 +1,26 @@
+# Changelog
+
+Versions follow MAJOR.MINOR.PATCH: bug fixes bump PATCH, new features bump MINOR.
+The version lives in `version.js`.
+
+## 0.1.0 (December 14, 2026)
+
+First versioned release.
+
+### New
+- Big flat life totals: tap the left half to subtract 1 and the right half to add 1. Hold to change by 10.
+- Home page with the season leader, top three, game tiles and standings.
+- New game setup for 2–6 players, each with their own deck.
+- Players, decks and commanders. Commanders come from Scryfall, including Partner, Choose a Background, Friends forever and Doctor's companion pairings.
+- Seasons: start a new season, rename it, change its start date, delete an empty season, and move games between seasons.
+- Season picker on every page, plus a season-by-season summary on Stats.
+- Stats: how games end, archetypes, turn order, pace, colours and colour identities. Also head-to-head records and commander win rates.
+- Backup and transfer: one file holds every season. Import it on another device by merging it in or replacing what's there.
+- Reminder to back up after 5 new games or 2 weeks.
+- Settings and Backup buttons always visible in the header.
+- Version number in the footer and in Settings → About, with a "Check for updates" button.
+- Turn Puck support in the Bluefy browser.
+
+### Fixed
+- Typing in the commander search no longer closes the iPad keyboard after each letter.
+- Double-tapping no longer zooms the page.

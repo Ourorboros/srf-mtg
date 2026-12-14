@@ -6,6 +6,8 @@
 // Constants & helpers
 // =====================================================================
 const KEY = 'dialcounter.v2';
+const APP_VERSION = window.APP_VERSION || 'dev';
+const REPO_URL = 'https://github.com/Ourorboros/srf-mtg';
 const SERVICE = '209de469-cf88-489a-83e7-274359997c71';
 const PRESS   = '5445aa68-128f-4c88-a923-f4a276bd4344';
 const STATE   = 'e12239db-31ca-4ab6-9f1d-6a10af16c8a7';
@@ -609,7 +611,7 @@ function header(active) {
 }
 function footer() {
   return el('p', { class: 'sitefoot' }, 'Card images and data courtesy of ', el('a', { href: 'https://scryfall.com', target: '_blank', rel: 'noopener' }, 'Scryfall'),
-    '. Not affiliated with Wizards of the Coast. Your games are stored in this browser on this device.');
+    '. Not affiliated with Wizards of the Coast. Your games are stored in this browser on this device. ', el('a', { href: REPO_URL + '/blob/main/CHANGELOG.md', target: '_blank', rel: 'noopener' }, 'Version ' + APP_VERSION));
 }
 function pagehead(title, sub, ...actions) {
   return el('div', { class: 'pagehead' }, el('h1', { text: title }), sub ? el('p', { text: sub }) : null, actions.length ? el('div', { class: 'act' }, actions) : null);
@@ -1131,6 +1133,12 @@ function pageSettings(w) {
       el('button', { class: 'btn', type: 'button', disabled: !S.games.length, onclick: () => shareFile(`dial-counter-games-${new Date().toISOString().slice(0, 10)}.csv`, makeCSV(), 'text/csv') }, 'Export CSV')),
     el('p', { class: 'hint', text: 'A backup holds every season, player, deck and game. To keep it safe, choose “Save to Files → iCloud Drive” in the share sheet. To move to another device, AirDrop the file, then use “Restore or import” there. CSV is for spreadsheets and can’t be imported back.' }),
     el('div', { class: 'row' }, el('label', { for: 'sw-remind', class: 'lab', text: 'Remind me to back up after 5 new games or 2 weeks' }), sw('backupReminder', 'sw-remind'))));
+
+  w.append(el('section', { class: 'panelbox' }, el('h2', { class: 'sec', text: 'About' }),
+    el('div', { class: 'row' }, el('span', {}, el('b', { text: 'Version ' + APP_VERSION })),
+      el('div', { class: 'chips', style: 'gap:8px' },
+        el('a', { class: 'btn sm', href: REPO_URL + '/blob/main/CHANGELOG.md', target: '_blank', rel: 'noopener' }, 'What’s new'),
+        el('button', { class: 'btn sm', type: 'button', onclick: checkForUpdate }, 'Check for updates')))));
 }
 
 // ---------- Backup ----------
@@ -1348,15 +1356,30 @@ function editDeck(d, playerId, done) {
   const draft = d ? JSON.parse(JSON.stringify(d)) : { id: uid(), playerId: playerId || (S.players[0] && S.players[0].id), name: '', commanders: [], tags: [], created: Date.now(), retired: false };
   let q = '', results = [], busy = false, err = '', slot = draft.commanders.length ? -1 : 0;
   let timer = null;
+  // Only the results list is redrawn while typing. Rebuilding the search box
+  // would drop the on-screen keyboard on iPad after every letter.
+  let resBox = null, seq = 0;
+  const drawResults = () => {
+    if (!resBox || !resBox.isConnected) return;
+    resBox.textContent = '';
+    if (busy) resBox.append(el('p', { class: 'muted', text: 'Searching…' }));
+    if (err) resBox.append(el('p', { class: 'muted', text: err }));
+    for (const c of results) resBox.append(el('button', { class: 'result', type: 'button', role: 'option', onclick: () => pickCard(c) },
+      el('img', { src: c.img, alt: '', loading: 'lazy' }), el('span', {}, el('b', { text: c.name }), el('small', { text: c.type }), pips(c.ci))));
+    if (!busy && q.trim().length >= 2 && !results.length && !err) resBox.append(el('p', { class: 'muted', text: 'No matches on Scryfall.' }));
+    if (q.trim().length >= 2) resBox.append(el('button', { class: 'btn ghost sm', type: 'button', onclick: () => pickCard({ name: q.trim(), id: null, ci: [], art: '', img: '', artist: '', pair: null }) }, `Use “${q.trim()}” without card data`));
+  };
   const doSearch = async () => {
-    const text = q.trim();
-    if (text.length < 2 && slot !== 1) { results = []; refreshSheet(); return; }
+    const text = q.trim(), mine = ++seq;
+    if (text.length < 2 && slot !== 1) { results = []; busy = false; err = ''; drawResults(); return; }
     const first = draft.commanders[0];
-    let query = slot === 0 ? `${text} is:commander` : `${text} ${(first && first.pair && first.pair.q) || 'is:commander'}`;
-    busy = true; err = ''; refreshSheet();
-    try { results = (await SF.search(query.trim())).filter(c => slot === 0 || !first || c.name !== first.name); }
-    catch (e) { results = []; err = 'Couldn’t reach Scryfall. Check the connection, or type the name and use it as is.'; }
-    busy = false; refreshSheet();
+    const query = slot === 0 ? `${text} is:commander` : `${text} ${(first && first.pair && first.pair.q) || 'is:commander'}`;
+    busy = true; err = ''; drawResults();
+    let found = [], problem = '';
+    try { found = (await SF.search(query.trim())).filter(c => slot === 0 || !first || c.name !== first.name); }
+    catch (e) { problem = 'Couldn’t reach Scryfall. Check the connection, or type the name and use it as is.'; }
+    if (mine !== seq) return;   // a newer search has started
+    results = found; err = problem; busy = false; drawResults();
   };
   const pickCard = c => {
     const entry = { name: c.name, id: c.id, ci: c.ci, art: c.art, img: c.img, artist: c.artist, pair: c.pair };
@@ -1389,16 +1412,12 @@ function editDeck(d, playerId, done) {
     if (slot === 0 || slot === 1) {
       const inp = el('input', { type: 'search', id: 'sf-q', value: q, placeholder: slot === 0 ? 'Search Scryfall for a commander…' : `Search for a ${first && first.pair ? first.pair.label.toLowerCase() : 'second commander'}…`, autocomplete: 'off', 'aria-label': 'Card search' });
       inp.addEventListener('input', () => { q = inp.value; clearTimeout(timer); timer = setTimeout(doSearch, 350); });
+      inp.addEventListener('keydown', e => { if (e.key === 'Enter') { e.preventDefault(); clearTimeout(timer); doSearch(); } });
       body.append(inp);
       if (hadFocus) setTimeout(() => { inp.focus(); try { inp.setSelectionRange(caret, caret); } catch (e) {} }, 0);
-      const res = el('div', { class: 'results', role: 'listbox', 'aria-label': 'Search results' });
-      if (busy) res.append(el('p', { class: 'muted', text: 'Searching…' }));
-      if (err) res.append(el('p', { class: 'muted', text: err }));
-      for (const c of results) res.append(el('button', { class: 'result', type: 'button', role: 'option', onclick: () => pickCard(c) },
-        el('img', { src: c.img, alt: '', loading: 'lazy' }), el('span', {}, el('b', { text: c.name }), el('small', { text: c.type }), pips(c.ci))));
-      if (!busy && q.trim().length >= 2 && !results.length && !err) res.append(el('p', { class: 'muted', text: 'No matches on Scryfall.' }));
-      if (q.trim().length >= 2) res.append(el('button', { class: 'btn ghost sm', type: 'button', onclick: () => pickCard({ name: q.trim(), id: null, ci: [], art: '', img: '', artist: '', pair: null }) }, `Use “${q.trim()}” without card data`));
-      body.append(res);
+      resBox = el('div', { class: 'results', role: 'listbox', 'aria-label': 'Search results' });
+      body.append(resBox);
+      drawResults();
       if (slot === 1) body.append(el('button', { class: 'btn ghost sm', type: 'button', style: 'margin-top:8px', onclick: () => { slot = -1; q = ''; results = []; refreshSheet(); } }, 'No partner'));
     }
 
@@ -1655,5 +1674,28 @@ function openEnd() {
 // Start
 // =====================================================================
 render();
-if ('serviceWorker' in navigator && location.protocol === 'https:') navigator.serviceWorker.register('sw.js').catch(() => {});
+// Register the offline cache under this version's address, so each release replaces the last.
+let swReg = null;
+if ('serviceWorker' in navigator && location.protocol === 'https:') {
+  navigator.serviceWorker.register('sw.js?v=' + encodeURIComponent(APP_VERSION), { updateViaCache: 'none' }).then(r => { swReg = r; }).catch(() => {});
+}
+// Say so once when a new version first opens on this device.
+try {
+  const seen = localStorage.getItem('dialcounter.version');
+  if (seen && seen !== APP_VERSION) setTimeout(() => toast(`Updated to version ${APP_VERSION}`), 600);
+  localStorage.setItem('dialcounter.version', APP_VERSION);
+} catch (e) {}
+async function checkForUpdate() {
+  toast('Checking for updates…');
+  try {
+    const r = await fetch('version.js?check=' + Date.now(), { cache: 'no-store' });
+    const m = (await r.text()).match(/APP_VERSION\s*=\s*'([^']+)'/);
+    if (!m) throw new Error('no version');
+    if (m[1] === APP_VERSION) { toast(`You’re on the latest version (${APP_VERSION})`); return; }
+    toast(`Version ${m[1]} is available. Reloading…`);
+    commitAll(); save(true);
+    try { if (swReg) await swReg.unregister(); const ks = await caches.keys(); await Promise.all(ks.filter(k => !k.endsWith('-art')).map(k => caches.delete(k))); } catch (e) {}
+    setTimeout(() => location.reload(), 900);
+  } catch (e) { toast('Couldn’t check for updates. Are you online?'); }
+}
 })();

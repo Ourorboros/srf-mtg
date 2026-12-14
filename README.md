@@ -40,3 +40,9 @@ Open your address in the **Bluefy** browser, then go to **Puck → Connect puck*
 All your data stays in that one browser on that one device. Safari and Bluefy keep separate copies. Tap the **Backup** button (top right, with an orange dot when one is due) and choose **Save to Files → iCloud Drive**. To move everything to another device, AirDrop that file and use **gear → Restore or import** there. You can merge it in, or make an exact copy. **Export CSV** gives one row per player per game.
 
 Commander search and card art come from Scryfall and need an internet connection. Art you've already seen is cached for offline use.
+
+## Versions
+
+The current version shows in the footer and under **Settings (gear) → About**. **Check for updates** there loads the newest version right away. The [changelog](CHANGELOG.md) lists what changed in each version.
+
+When releasing, change the number in `version.js` (the only place it's set) and add an entry to `CHANGELOG.md`. Bug fixes bump the last number (0.1.0 → 0.1.1) and new features bump the middle one (0.1.1 → 0.2.0). The new number also gives the offline cache a fresh start, so devices pick up the release the next time they open the app.

@@ -1,6 +1,7 @@
-// Dial Counter offline cache. Bump VERSION when you upload new files.
-const VERSION = 'dial-counter-v3';
-const FILES = ['./', './index.html', './app.js', './app.css', './manifest.webmanifest', './icon-192.png', './icon-512.png', './apple-touch-icon.png'];
+// Offline cache. The version comes from version.js, so a new release gets a fresh cache.
+importScripts('./version.js');
+const VERSION = 'dial-counter-' + self.APP_VERSION;
+const FILES = ['./', './index.html', './version.js', './app.js', './app.css', './manifest.webmanifest', './icon-192.png', './icon-512.png', './apple-touch-icon.png'];
 
 self.addEventListener('install', e => {
   e.waitUntil(caches.open(VERSION).then(c => c.addAll(FILES)).then(() => self.skipWaiting()));
