@@ -3,6 +3,15 @@
 Versions follow MAJOR.MINOR.PATCH: bug fixes bump PATCH, new features bump MINOR.
 The version lives in `version.js`.
 
+## 0.5.0 (December 14, 2026)
+
+### New
+- Custom over-time sounds. Put `.wav` files in the repository's `sounds/` folder and one plays when a turn runs past the limit. With no files there, the built-in chime plays.
+- Settings (gear) → Turn timer and sound: choose random, a specific file, or the chime, with **Play** to preview and **Refresh** to pick up new files.
+
+### Changed
+- The header subtitle now reads **MTG Stats Tracker**.
+
 ## 0.4.0 (December 14, 2026)
 
 ### Changed

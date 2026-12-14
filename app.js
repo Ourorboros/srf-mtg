@@ -153,7 +153,7 @@ function fresh() {
   return {
     v: 2, players: [], decks: [], seasons: [season], games: [], live: null,
     setup: { format: 'commander', life: 40, seats: [] },
-    settings: { sound: true, turnLimit: 180, alertRepeat: 60, alertHere: true, backupReminder: true, showTurnTimes: true },
+    settings: { sound: true, turnLimit: 180, alertRepeat: 60, alertHere: true, backupReminder: true, showTurnTimes: true, alertSound: 'auto' },
     ui: { season: season.id }, lastBackup: null,
   };
 }
@@ -327,6 +327,94 @@ function beep(freq, start, dur, vol, type) {
   o.start(t0); o.stop(t0 + dur + 0.02);
 }
 const click = () => { if (S.settings.sound) beep(1900, 0, 0.03, 0.07, 'triangle'); };
+// ---------------------------------------------------------------------
+// Over-time sounds: any .wav files in the site's sounds/ folder.
+// GitHub Pages can't list a folder, so the list comes from the GitHub API
+// (public repository), with sounds/sounds.json as a fallback.
+// No .wav files there means the built-in chime plays instead.
+// ---------------------------------------------------------------------
+const SOUND_CACHE = 'asdmtg.sounds';
+const Sounds = {
+  list: null, buffers: new Map(), checked: false, busy: null,
+  init() {
+    try { const c = JSON.parse(localStorage.getItem(SOUND_CACHE) || 'null'); if (c && Array.isArray(c.files)) this.list = c.files; } catch (e) {}
+    this.refresh();
+  },
+  refresh() {
+    if (this.busy) return this.busy;
+    this.busy = (async () => {
+      let files = null;
+      try {
+        const m = REPO_URL.match(/github\.com\/([^/]+)\/([^/]+)/);
+        const r = await fetch(`https://api.github.com/repos/${m[1]}/${m[2]}/contents/sounds?ref=main`, { headers: { Accept: 'application/vnd.github+json' }, cache: 'no-store' });
+        if (r.status === 404) files = [];
+        else if (r.ok) files = (await r.json()).filter(f => f.type === 'file' && /\.wav$/i.test(f.name)).map(f => f.name);
+      } catch (e) {}
+      if (files == null) {
+        try { const r = await fetch('sounds/sounds.json', { cache: 'no-store' }); if (r.ok) { const j = await r.json(); if (Array.isArray(j)) files = j.filter(n => /\.wav$/i.test(n)); } } catch (e) {}
+      }
+      if (files != null) {
+        files.sort((a, b) => a.localeCompare(b));
+        this.list = files;
+        try { localStorage.setItem(SOUND_CACHE, JSON.stringify({ files, at: Date.now() })); } catch (e) {}
+      }
+      this.checked = true; this.busy = null;
+      for (const row of soundRows) if (row.isConnected) row._redraw();
+      return this.list || [];
+    })();
+    return this.busy;
+  },
+  url: name => 'sounds/' + encodeURIComponent(name),
+  async buffer(name) {
+    if (this.buffers.has(name)) return this.buffers.get(name);
+    if (!audio) return null;
+    const r = await fetch(this.url(name));
+    if (!r.ok) throw new Error('missing');
+    const buf = await audio.decodeAudioData(await r.arrayBuffer());
+    this.buffers.set(name, buf);
+    return buf;
+  },
+  async play(name) {
+    ensureAudio();
+    try {
+      const buf = await this.buffer(name);
+      if (!buf) throw new Error('no audio');
+      const src = audio.createBufferSource(), g = audio.createGain();
+      g.gain.value = 0.9; src.buffer = buf; src.connect(g).connect(audio.destination); src.start();
+      return true;
+    } catch (e) { chime(); return false; }
+  },
+  // Which file the current setting points at, or null for the chime.
+  pick() {
+    const files = this.list || [], choice = S.settings.alertSound || 'auto';
+    if (choice === 'chime' || !files.length) return null;
+    if (choice !== 'auto' && files.includes(choice)) return choice;
+    return files[Math.floor(Math.random() * files.length)];
+  },
+};
+const soundRows = new Set();
+function overTimeSound() { const f = Sounds.pick(); if (f) Sounds.play(f); else chime(); }
+function soundRow() {
+  const box = el('div');
+  const draw = () => {
+    box.textContent = '';
+    const files = Sounds.list || [];
+    const sel = el('select', { class: 'sel', 'aria-label': 'Over-time sound' },
+      el('option', { value: 'auto', text: files.length ? `Random from sounds folder (${files.length})` : 'Sounds folder (empty, so the chime plays)' }),
+      el('option', { value: 'chime', text: 'Built-in chime' }),
+      files.map(f => el('option', { value: f, text: f.replace(/\.wav$/i, '') })));
+    sel.value = S.settings.alertSound || 'auto';
+    if (sel.value !== (S.settings.alertSound || 'auto')) sel.value = 'auto';
+    sel.addEventListener('change', () => { S.settings.alertSound = sel.value; save(); ensureAudio(); overTimeSound(); });
+    box.append(el('div', { class: 'row' }, el('span', { class: 'lab', text: 'Sound when a turn runs long' }),
+      el('div', { class: 'chips', style: 'gap:8px' }, sel,
+        el('button', { class: 'btn sm', type: 'button', onclick: () => { ensureAudio(); overTimeSound(); } }, 'Play'),
+        el('button', { class: 'btn sm', type: 'button', onclick: async () => { toast('Checking the sounds folder…'); const f = await Sounds.refresh(); toast(f.length ? `Found ${f.length} sound${f.length === 1 ? '' : 's'}` : 'No .wav files in the sounds folder'); } }, 'Refresh'))),
+      el('p', { class: 'hint', text: Sounds.checked || Sounds.list ? (files.length ? `Using .wav files from the sounds folder: ${files.join(', ')}.` : 'Add .wav files to the sounds folder of the GitHub repository and they’ll show up here. Until then, the chime plays.') : 'Checking the sounds folder…' }));
+  };
+  draw(); box._redraw = draw; soundRows.add(box);
+  return box;
+}
 const chime = () => { beep(880, 0, 0.9, 0.25); beep(698.5, 0.32, 0.9, 0.25); beep(587.3, 0.64, 1.3, 0.28); };
 
 // =====================================================================
@@ -522,7 +610,7 @@ setInterval(() => {
   const now = Date.now(), st = puckState(now);
   Puck.update(st);
   const a = st[3] === 2 ? st[4] : 0;
-  if (a && a !== lastLocalAlert && S.settings.alertHere) chime();
+  if (a && a !== lastLocalAlert && S.settings.alertHere) overTimeSound();
   lastLocalAlert = a;
   updateClocks(now);
 }, 500);
@@ -628,7 +716,7 @@ function header(active) {
   if (sel.value !== S.ui.season) { S.ui.season = 'all'; sel.value = 'all'; }
   sel.addEventListener('change', () => { S.ui.season = sel.value; save(); render(); });
   return el('header', { class: 'hdr' }, el('div', { class: 'hdr-in' },
-    el('a', { class: 'logo', href: '#/', 'aria-label': 'ASD-MTG home' }, el('img', { class: 'logo-ic', src: 'icon-192.png', alt: '' }), el('span', { class: 'logo-t' }, el('b', { text: 'ASD-MTG' }), el('small', { text: 'Commander Pod' }))),
+    el('a', { class: 'logo', href: '#/', 'aria-label': 'ASD-MTG home' }, el('img', { class: 'logo-ic', src: 'icon-192.png', alt: '' }), el('span', { class: 'logo-t' }, el('b', { text: 'ASD-MTG' }), el('small', { text: 'MTG Stats Tracker' }))),
     nav,
     el('div', { class: 'hdr-tools' }, el('span', { class: 'lbl-tiny', text: 'Season' }), sel,
       el('button', { class: 'btn hbtn' + (backupDue() ? ' due' : ''), type: 'button', onclick: backup, title: 'Save a backup', 'aria-label': backupDue() ? 'Save backup (one is due)' : 'Save backup' }, icon('save'), el('span', { class: 'lbl', text: 'Backup' })),
@@ -1156,7 +1244,8 @@ function pageSettings(w) {
       el('button', { class: 'round', type: 'button', 'aria-label': 'Longer', onclick: () => setRep(S.settings.alertRepeat + 15) }, '+'))),
     el('div', { class: 'row' }, el('label', { for: 'sw-here', class: 'lab', text: 'Chime on this device when a turn runs long' }), sw('alertHere', 'sw-here')),
     el('div', { class: 'row' }, el('label', { for: 'sw-sound', class: 'lab', text: 'Click sound when life changes' }), sw('sound', 'sw-sound')),
-    el('div', { class: 'row' }, el('label', { for: 'sw-times', class: 'lab', text: 'Show each player’s average and longest turn (on the table and in the game log)' }), sw('showTurnTimes', 'sw-times'))));
+    el('div', { class: 'row' }, el('label', { for: 'sw-times', class: 'lab', text: 'Show each player’s average and longest turn (on the table and in the game log)' }), sw('showTurnTimes', 'sw-times')),
+    soundRow()));
   showT();
 
   w.append(el('section', { class: 'panelbox' }, el('h2', { class: 'sec', text: 'Turn Puck' }), puckRow()));
@@ -1753,6 +1842,7 @@ function openEnd() {
 // Start
 // =====================================================================
 render();
+Sounds.init();
 // Register the offline cache under this version's address, so each release replaces the last.
 let swReg = null;
 if ('serviceWorker' in navigator && location.protocol === 'https:') {
