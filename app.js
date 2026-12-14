@@ -47,6 +47,10 @@ const clock = s => {
   const h = Math.floor(s / 3600), m = Math.floor((s % 3600) / 60), x = s % 60;
   return h ? `${h}:${String(m).padStart(2, '0')}:${String(x).padStart(2, '0')}` : `${m}:${String(x).padStart(2, '0')}`;
 };
+// Turn-time summary for a finished game seat, or for a player in the live game.
+const seatTimes = s => s && s.turnsTaken > 0 ? { n: s.turnsTaken, avg: s.totalTurnSeconds / s.turnsTaken, longest: s.longestTurnSeconds || 0 } : null;
+const timesText = t => t ? `avg ${clock(t.avg)} \u00b7 longest ${clock(t.longest)}` : '';
+const showTimes = () => S.settings.showTurnTimes !== false;
 const fmtDate = t => new Date(t).toLocaleDateString(undefined, { month: 'short', day: 'numeric', year: 'numeric' });
 const fmtShort = t => new Date(t).toLocaleDateString(undefined, { month: 'short', day: 'numeric' });
 const dayKey = t => { const d = new Date(t); return `${d.getFullYear()}-${d.getMonth()}-${d.getDate()}`; };
@@ -149,7 +153,7 @@ function fresh() {
   return {
     v: 2, players: [], decks: [], seasons: [season], games: [], live: null,
     setup: { format: 'commander', life: 40, seats: [] },
-    settings: { sound: true, turnLimit: 180, alertRepeat: 60, alertHere: true, backupReminder: true },
+    settings: { sound: true, turnLimit: 180, alertRepeat: 60, alertHere: true, backupReminder: true, showTurnTimes: true },
     ui: { season: season.id }, lastBackup: null,
   };
 }
@@ -328,6 +332,13 @@ const chime = () => { beep(880, 0, 0.9, 0.25); beep(698.5, 0.32, 0.9, 0.25); bee
 // =====================================================================
 // Live game engine
 // =====================================================================
+function liveTimes(g, p, now) {
+  const done = (g.turnTimes || []).filter(t => t.id === p.id).map(t => t.seconds);
+  const act = g.players[g.activeIndex];
+  const cur = act && act.id === p.id && g.turnStarted ? Math.max(0, (now - g.turnStarted) / 1000) : null;
+  if (!done.length && cur == null) return null;
+  return { n: done.length, avg: done.length ? done.reduce((a, b) => a + b, 0) / done.length : null, longest: Math.max(0, ...done, cur || 0) };
+}
 const maxCmd = p => Math.max(0, ...Object.values(p.cmd || {}));
 function outReason(g, p) {
   if (p.conceded) return 'Conceded';
@@ -849,12 +860,14 @@ function pagePlayer(w, id) {
   const myGames = gs.filter(g => g.seats.some(s => s.playerId === id));
   const winTurns = myGames.filter(g => g.seats.find(s => s.playerId === id).won).map(g => g.turns);
   const turnSecs = myGames.map(g => g.seats.find(s => s.playerId === id)).filter(s => s.turnsTaken > 0);
+  const longestMine = myGames.map(g => ({ g, s: g.seats.find(x => x.playerId === id) })).filter(x => x.s.longestTurnSeconds > 0).sort((a, b) => b.s.longestTurnSeconds - a.s.longestTurnSeconds)[0];
   const avgTurn = turnSecs.length ? turnSecs.reduce((a, s) => a + s.totalTurnSeconds, 0) / turnSecs.reduce((a, s) => a + s.turnsTaken, 0) : null;
   w.append(el('section', { class: 'tiles' },
     el('div', { class: 'tile' }, el('b', { class: 'num', text: r.games }), el('span', { class: 'k', text: 'Games' })),
     el('div', { class: 'tile' }, el('b', { class: 'num', text: pct(r.wins, r.games) }), el('span', { class: 'k', text: 'Win rate' })),
     el('div', { class: 'tile' }, el('b', { class: 'num', text: winTurns.length ? avg(winTurns).toFixed(1) : '—' }), el('span', { class: 'k', text: 'Avg win turn' })),
-    el('div', { class: 'tile' }, el('b', { class: 'num', text: avgTurn ? clock(avgTurn) : '—' }), el('span', { class: 'k', text: 'Avg turn length' }))));
+    el('div', { class: 'tile' }, el('b', { class: 'num', text: avgTurn ? clock(avgTurn) : '—' }), el('span', { class: 'k', text: 'Avg turn length' }),
+      el('span', { class: 's', text: longestMine ? `Longest ${clock(longestMine.s.longestTurnSeconds)}, ${fmtShort(longestMine.g.ended)}` : 'Not timed yet' }))));
   const decks = S.decks.filter(d => d.playerId === id);
   const sec = el('section', {}, el('div', { class: 'sechead band', style: 'border-top:0' }, el('h2', { class: 'sec', text: 'Decks' }), el('p', { text: `${decks.length} decks` })));
   const grid = el('div', { class: 'grid' });
@@ -997,7 +1010,9 @@ function gameItem(g) {
     el('div', { style: 'display:flex;gap:8px;align-items:center' }, mover, del),
     el('div', { class: 'seats' }, g.seats.map(s => {
       const p = playerById(s.playerId), d = deckById(s.deckId);
-      return el('span', { class: s.won ? 'win' : '', text: `${p ? p.name : '?'}${d ? ' (' + (commanderLine(d) || deckTitle(d)) + ')' : ''}` });
+      const t = showTimes() ? seatTimes(s) : null;
+      return el('span', { class: s.won ? 'win' : '' }, `${p ? p.name : '?'}${d ? ' (' + (commanderLine(d) || deckTitle(d)) + ')' : ''}`,
+        t ? el('small', { class: 'tt num', text: timesText(t) }) : null);
     })));
 }
 function pageGames(w) {
@@ -1068,14 +1083,25 @@ function pageStats(w) {
 
   // Turn length by player
   const tl = new Map();
-  for (const g of gs) for (const s of g.seats) if (s.turnsTaken > 0) { const o = tl.get(s.playerId) || { t: 0, n: 0 }; o.t += s.totalTurnSeconds; o.n += s.turnsTaken; tl.set(s.playerId, o); }
+  for (const g of gs) for (const s of g.seats) if (s.turnsTaken > 0) {
+    const o = tl.get(s.playerId) || { t: 0, n: 0, games: 0, long: 0, longG: null };
+    o.t += s.totalTurnSeconds; o.n += s.turnsTaken; o.games++;
+    if ((s.longestTurnSeconds || 0) > o.long) { o.long = s.longestTurnSeconds; o.longG = g; }
+    tl.set(s.playerId, o);
+  }
   // Colours
   const colorCount = new Map(); let seatsWithDeck = 0;
   const idCount = new Map();
   for (const g of gs) for (const s of g.seats) { const d = deckById(s.deckId); if (!d || !d.commanders.length) continue; seatsWithDeck++; const ci = deckCI(d); for (const c of ci) colorCount.set(c, (colorCount.get(c) || 0) + 1); const k = ciKey(ci); idCount.set(k, (idCount.get(k) || 0) + 1); }
   w.append(el('div', { class: 'two' },
-    el('section', {}, el('div', { class: 'sechead' }, el('h2', { class: 'sec', text: 'Who takes the longest turns?' }), el('p', { text: 'Average turn length' })),
-      el('div', { class: 'pad' }, tl.size ? barList([...tl.entries()].map(([pid, o]) => ({ label: (playerById(pid) || { name: '?' }).name, v: o.t / o.n })).sort((a, b) => b.v - a.v), r => clock(r.v))
+    el('section', {}, el('div', { class: 'sechead' }, el('h2', { class: 'sec', text: 'Turn times' }), el('p', { text: `Per player \u00b7 ${seasonLabel()}` })),
+      el('div', { class: 'pad scroll' }, tl.size ? el('table', { class: 'tbl' },
+        el('thead', {}, el('tr', {}, el('th', { text: 'Player' }), el('th', { class: 'r', text: 'Avg turn' }), el('th', { class: 'r', text: 'Longest' }), el('th', { class: 'r hide-s', text: 'Turns' }))),
+        el('tbody', {}, [...tl.entries()].sort((a, b) => b[1].t / b[1].n - a[1].t / a[1].n).map(([pid, o]) => el('tr', {},
+          el('td', {}, el('span', { class: 'pcell' }, avatar(playerById(pid)), el('b', { text: (playerById(pid) || { name: '?' }).name }))),
+          el('td', { class: 'r num', style: 'font-weight:700', text: clock(o.t / o.n) }),
+          el('td', { class: 'r num' }, clock(o.long), o.longG ? el('div', { class: 'muted', style: 'font-size:12px', text: fmtShort(o.longG.ended) }) : null),
+          el('td', { class: 'r num muted hide-s', text: `${o.n} in ${o.games} game${o.games === 1 ? '' : 's'}` })))))
         : el('p', { class: 'muted', text: 'Use Next turn (or the puck) during games to time turns.' }))),
     el('section', {}, el('div', { class: 'sechead' }, el('h2', { class: 'sec', text: 'Which colours do we play?' }), el('p', { text: `Share of ${seatsWithDeck} seats` })),
       el('div', { class: 'pad' }, seatsWithDeck ? barList(WUBRG.split('').map(c => ({ label: COLOR_NAMES[c], icon: pips([c]), v: colorCount.get(c) || 0 })).sort((a, b) => b.v - a.v), r => pct(r.v, seatsWithDeck))
@@ -1115,7 +1141,8 @@ function pageSettings(w) {
       el('button', { class: 'round', type: 'button', 'aria-label': 'Shorter', onclick: () => setRep(S.settings.alertRepeat - 15) }, '−'), rep,
       el('button', { class: 'round', type: 'button', 'aria-label': 'Longer', onclick: () => setRep(S.settings.alertRepeat + 15) }, '+'))),
     el('div', { class: 'row' }, el('label', { for: 'sw-here', class: 'lab', text: 'Chime on this device when a turn runs long' }), sw('alertHere', 'sw-here')),
-    el('div', { class: 'row' }, el('label', { for: 'sw-sound', class: 'lab', text: 'Click sound when life changes' }), sw('sound', 'sw-sound'))));
+    el('div', { class: 'row' }, el('label', { for: 'sw-sound', class: 'lab', text: 'Click sound when life changes' }), sw('sound', 'sw-sound')),
+    el('div', { class: 'row' }, el('label', { for: 'sw-times', class: 'lab', text: 'Show each player’s average and longest turn (on the table and in the game log)' }), sw('showTurnTimes', 'sw-times'))));
   showT();
 
   w.append(el('section', { class: 'panelbox' }, el('h2', { class: 'sec', text: 'Turn Puck' }), puckRow()));
@@ -1281,16 +1308,21 @@ function seasonSummary() {
   const rows = S.seasons.slice().sort((a, b) => b.start - a.start).map(s => {
     const gs = S.games.filter(g => g.seasonId === s.id).sort((a, b) => a.ended - b.ended);
     const ps = playerStats(gs), cs = commanderStats(gs).sort((a, b) => b.games - a.games);
-    return { s, gs, champ: ps[0], cmd: cs[0] };
+    const seats = gs.flatMap(g => g.seats.map(x => ({ g, s: x }))).filter(x => x.s.turnsTaken > 0);
+    const n = seats.reduce((a, x) => a + x.s.turnsTaken, 0);
+    const avgTurn = n ? seats.reduce((a, x) => a + x.s.totalTurnSeconds, 0) / n : null;
+    const long = seats.slice().sort((a, b) => (b.s.longestTurnSeconds || 0) - (a.s.longestTurnSeconds || 0))[0];
+    return { s, gs, champ: ps[0], cmd: cs[0], avgTurn, long: long && long.s.longestTurnSeconds ? long : null };
   });
   const tb = el('tbody', {}, rows.map(r => el('tr', { class: 'link', tabindex: '0', onclick: () => { S.ui.season = r.s.id; save(); render(); } },
     el('td', {}, el('b', { text: r.s.name }), el('div', { class: 'muted', style: 'font-size:12px', text: `${fmtShort(r.s.start)} – ${r.s.end ? fmtShort(r.s.end) : 'now'}` })),
     el('td', { class: 'r num', text: r.gs.length }),
     el('td', {}, r.champ ? `${playerById(r.champ.id).name} (${r.champ.wins} wins, ${pct(r.champ.wins, r.champ.games)})` : '—'),
-    el('td', { class: 'hide-s' }, r.cmd ? r.cmd.name : '—'))));
+    el('td', { class: 'hide-s' }, r.cmd ? r.cmd.name : '\u2014'),
+    el('td', { class: 'r num hide-s' }, r.avgTurn ? clock(r.avgTurn) : '\u2014', r.long ? el('div', { class: 'muted', style: 'font-size:12px', text: `longest ${clock(r.long.s.longestTurnSeconds)} (${playerById(r.long.s.playerId) ? playerById(r.long.s.playerId).name : '?'})` }) : null))));
   return el('section', { class: 'band' }, el('div', { class: 'sechead' }, el('h2', { class: 'sec', text: 'Seasons' }), el('p', { text: 'Tap a season to see its stats.' })),
     el('div', { class: 'pad scroll' }, el('table', { class: 'tbl' }, el('thead', {}, el('tr', {}, el('th', { text: 'Season' }), el('th', { class: 'r', text: 'Games' }),
-      el('th', { text: 'Leader' }), el('th', { class: 'hide-s', text: 'Most played commander' }))), tb)));
+      el('th', { text: 'Leader' }), el('th', { class: 'hide-s', text: 'Most played commander' }), el('th', { class: 'r hide-s', text: 'Avg turn' }))), tb)));
 }
 
 function makeCSV() {
@@ -1524,7 +1556,7 @@ function holdButton(cls, sym, label, sign, id) {
 function buildPanel(p, flip) {
   const id = p.id;
   const crown = icon('crown', true); crown.classList.add('crown');
-  const name = el('b'), deck = el('span');
+  const name = el('b'), deck = el('span'), times = el('span', { class: 'ptimes num' });
   const ctr = el('button', { class: 'ctr', type: 'button', onclick: () => openCounters(id, flip) }, icon('sliders'));
   const pend = el('span', { class: 'pend num' }), life = el('span', { class: 'life num', role: 'status' });
   const chips = el('div', { class: 'pchips' });
@@ -1532,9 +1564,9 @@ function buildPanel(p, flip) {
   const root = el('section', { class: 'panel' + (flip ? ' flip' : ''), style: `--pc:${pal(p.color).css}` }, bgImg(p.art),
     el('div', { class: 'taps' }, holdButton('minus', '−', 'Lose life', -1, id), holdButton('plus', '+', 'Gain life', 1, id)),
     el('div', { class: 'face' }, pend, life),
-    el('div', { class: 'ph' }, crown, el('div', { class: 'who' }, name, deck), ctr),
+    el('div', { class: 'ph' }, crown, el('div', { class: 'who' }, name, deck, times), ctr),
     chips, outBox);
-  panels.set(id, { root, crown, name, deck, ctr, pend, life, chips, outBox });
+  panels.set(id, { root, crown, name, deck, times, ctr, pend, life, chips, outBox });
   return root;
 }
 function buildControls() {
@@ -1559,6 +1591,7 @@ function updatePanel(id) {
   r.root.classList.toggle('active', !!active);
   r.crown.style.visibility = active ? 'visible' : 'hidden';
   r.name.textContent = p.name; r.deck.textContent = p.deckName || '';
+  drawTimes(g, p, r, Date.now());
   r.ctr.setAttribute('aria-label', `Counters and commander damage for ${p.name}`);
   const pd = pending.get(id);
   r.pend.textContent = pd && pd.delta ? signed(pd.delta) : ' ';
@@ -1587,8 +1620,14 @@ function updateControls() {
   }
   for (const row of puckRows) { if (row.isConnected) row._redraw(); else puckRows.delete(row); }
 }
+function drawTimes(g, p, r, now) {
+  const t = showTimes() ? liveTimes(g, p, now) : null;
+  r.times.hidden = !t;
+  if (t) r.times.textContent = `Avg ${t.avg == null ? '\u2014' : clock(t.avg)} \u00b7 Longest ${clock(t.longest)}`;
+}
 function updateClocks(now) {
   if (!ctl || !S.live) return;
+  for (const p of S.live.players) { const r = panels.get(p.id); if (r) drawTimes(S.live, p, r, now); }
   ctl.tclock.textContent = clock(turnElapsed(now));
   ctl.tclock.classList.toggle('over', overTime(now));
   ctl.gclock.textContent = 'Game ' + clock((now - S.live.started) / 1000);
@@ -1628,6 +1667,10 @@ function openLog() {
   openSheet('Game log', body => {
     body.textContent = '';
     if (!S.live) return 'Game log';
+    const tog = el('input', { type: 'checkbox', class: 'switch', id: 'sw-times-live' });
+    tog.checked = showTimes();
+    tog.addEventListener('change', () => { S.settings.showTurnTimes = tog.checked; save(); updateGame(); });
+    body.append(el('div', { class: 'row', style: 'margin-bottom:10px' }, el('label', { for: 'sw-times-live', class: 'lab', text: 'Show turn times on the table' }), tog));
     for (const e of S.live.log.slice().reverse()) body.append(el('div', { class: 'logline' },
       el('time', { class: 'num', text: new Date(e.t).toLocaleTimeString(undefined, { hour: 'numeric', minute: '2-digit' }) }), el('span', { text: e.text })));
     return 'Game log';

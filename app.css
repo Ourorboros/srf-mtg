@@ -285,3 +285,7 @@ input[type=date]{width:100%;padding:12px 14px;background:#0b0b0e;border:1px soli
 html,body,*{touch-action:manipulation}
 .tap{touch-action:none}
 input,select,textarea{font-size:16px}
+/* Per-player turn times */
+.ptimes{display:block;margin-top:3px;font-size:12px;font-weight:600;color:#fff;background:#0007;border-radius:99px;padding:2px 9px;width:max-content;max-width:100%;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.ptimes[hidden]{display:none}
+.gi .seats small.tt{display:block;font-size:12px;color:var(--mute);font-weight:400}

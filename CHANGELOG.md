@@ -3,6 +3,17 @@
 Versions follow MAJOR.MINOR.PATCH: bug fixes bump PATCH, new features bump MINOR.
 The version lives in `version.js`.
 
+## 0.2.0 (December 14, 2026)
+
+### New
+- Turn times for each player: average turn and longest turn.
+  - At the table, under each player's name, live as the game goes. The active player's current turn counts toward their longest.
+  - In the game log, under each player in every saved game.
+  - On Stats, a Turn times table for the selected season (or all time): average, longest with its date, and how many turns were timed.
+  - On the Seasons summary, each season's average turn and longest turn.
+  - On player pages, average turn length and longest turn.
+- Show or hide turn times in Settings → Turn timer and sound, or from the Log button during a game. Season stats always include them.
+
 ## 0.1.0 (December 14, 2026)
 
 First versioned release.
