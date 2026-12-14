@@ -38,6 +38,7 @@ const GUILDS = {
 };
 const WUBRG = 'WUBRG';
 
+const DELETABLE = ['games', 'players', 'decks', 'seasons'];
 const uid = () => (window.crypto && crypto.randomUUID) ? crypto.randomUUID() : Date.now().toString(36) + Math.random().toString(36).slice(2);
 const pal = i => PALETTE[((i % PALETTE.length) + PALETTE.length) % PALETTE.length];
 const signed = n => n > 0 ? '+' + n : n < 0 ? '−' + (-n) : '0';
@@ -155,6 +156,7 @@ function fresh() {
     setup: { format: 'commander', life: 40, seats: [] },
     settings: { sound: true, turnLimit: 180, alertRepeat: 60, alertHere: true, backupReminder: true, showTurnTimes: true, alertSound: 'auto' },
     ui: { season: season.id }, lastBackup: null,
+    deviceId: uid(), deviceName: '', deleted: { games: {}, players: {}, decks: {}, seasons: {} },
   };
 }
 function load() {
@@ -168,6 +170,8 @@ function load() {
   out.ui = Object.assign({ season: 'all' }, d.ui || {});
   for (const k of ['players', 'decks', 'seasons', 'games']) if (!Array.isArray(out[k])) out[k] = [];
   if (!out.seasons.length) out.seasons = fresh().seasons;
+  if (!out.deviceId) out.deviceId = uid();
+  out.deleted = Object.assign({ games: {}, players: {}, decks: {}, seasons: {} }, d.deleted || {});
   if (out.live && !Array.isArray(out.live.players)) out.live = null;
   return out;
 }
@@ -185,6 +189,7 @@ window.addEventListener('pagehide', () => { commitAll(); save(true); });
 document.addEventListener('visibilitychange', () => { if (document.hidden) { commitAll(); save(true); } });
 try { navigator.storage && navigator.storage.persist && navigator.storage.persist(); } catch (e) {}
 
+function forget(kind, id) { S.deleted[kind][id] = Date.now(); S[kind] = S[kind].filter(x => x.id !== id); }
 const playerById = id => S.players.find(p => p.id === id);
 const deckById = id => S.decks.find(d => d.id === id);
 const currentSeason = () => S.seasons.find(s => !s.end) || S.seasons[S.seasons.length - 1];
@@ -578,6 +583,7 @@ function finishGame(winnerSeatId, method) {
   });
   const winner = g.players.find(p => p.id === winnerSeatId);
   S.games.push({
+    device: S.deviceId,
     id: g.id, seasonId: currentSeason().id, started: g.started, ended: now, turns: g.turn, format: g.format,
     startingLife: g.startingLife, firstIndex: g.firstIndex || 0, seats, winnerPlayerId: winner ? winner.playerId : null, method: method || null,
   });
@@ -1095,7 +1101,7 @@ function gameItem(g) {
   const wp = playerById(g.winnerPlayerId);
   const del = el('button', { class: 'btn ghost sm', type: 'button', 'aria-label': 'Delete this game' }, icon('close'));
   del.addEventListener('click', () => {
-    if (del.dataset.armed) { S.games = S.games.filter(x => x.id !== g.id); save(true); render(); toast('Game deleted'); return; }
+    if (del.dataset.armed) { forget('games', g.id); save(true); render(); toast('Game deleted'); return; }
     del.dataset.armed = '1'; del.textContent = 'Delete?'; del.classList.add('danger');
     setTimeout(() => { if (del.isConnected && del.dataset.armed) { delete del.dataset.armed; del.textContent = ''; del.append(icon('close')); del.classList.remove('danger'); } }, 3000);
   });
@@ -1251,8 +1257,10 @@ function pageSettings(w) {
   w.append(el('section', { class: 'panelbox' }, el('h2', { class: 'sec', text: 'Turn Puck' }), puckRow()));
 
   // Data
-  const file = el('input', { type: 'file', accept: '.json,application/json,text/plain', hidden: true });
-  file.addEventListener('change', () => { if (file.files[0]) readBackup(file.files[0]); file.value = ''; });
+  const file = el('input', { type: 'file', accept: '.json,application/json,text/plain', multiple: true, hidden: true });
+  file.addEventListener('change', () => { if (file.files.length) readBackups(file.files); file.value = ''; });
+  const devName = el('input', { type: 'text', value: S.deviceName || '', placeholder: 'e.g. Game room iPad', autocomplete: 'off', 'aria-label': 'Device name' });
+  devName.addEventListener('change', () => { S.deviceName = devName.value.trim(); save(true); });
   const since = gamesSinceBackup();
   w.append(el('section', { class: 'panelbox', id: 'data' }, el('h2', { class: 'sec', text: 'Backup and transfer' }),
     el('p', { class: 'muted', text: `${S.players.length} players, ${S.decks.length} decks, ${S.seasons.length} season${S.seasons.length === 1 ? '' : 's'}, ${S.games.length} games. ` +
@@ -1261,7 +1269,8 @@ function pageSettings(w) {
       el('button', { class: 'btn gold', type: 'button', onclick: backup }, 'Save backup'),
       el('button', { class: 'btn', type: 'button', onclick: () => file.click() }, 'Restore or import'), file,
       el('button', { class: 'btn', type: 'button', disabled: !S.games.length, onclick: () => shareFile(`asd-mtg-games-${new Date().toISOString().slice(0, 10)}.csv`, makeCSV(), 'text/csv') }, 'Export CSV')),
-    el('p', { class: 'hint', text: 'A backup holds every season, player, deck and game. To keep it safe, choose “Save to Files → iCloud Drive” in the share sheet. To move to another device, AirDrop the file, then use “Restore or import” there. CSV is for spreadsheets and can’t be imported back.' }),
+    el('p', { class: 'hint', text: 'A backup holds every season, player, deck and game. To keep it safe, choose “Save to Files → iCloud Drive” in the share sheet. To combine several devices, save a backup on each, then choose all the files at once in “Restore or import” on one device and merge. CSV is for spreadsheets and can’t be imported back.' }),
+    el('div', { class: 'row' }, el('label', { class: 'lab', text: 'This device’s name (shown when merging)' }), devName),
     el('div', { class: 'row' }, el('label', { for: 'sw-remind', class: 'lab', text: 'Remind me to back up after 5 new games or 2 weeks' }), sw('backupReminder', 'sw-remind'))));
 
   w.append(el('section', { class: 'panelbox' }, el('h2', { class: 'sec', text: 'About' }),
@@ -1287,7 +1296,7 @@ function backupBand() {
     el('button', { class: 'btn gold', type: 'button', onclick: backup }, 'Save backup'));
 }
 function backupData() {
-  return { app: 'asd-mtg', version: 2, savedAt: Date.now(), players: S.players, decks: S.decks, seasons: S.seasons, games: S.games, settings: S.settings };
+  return { app: 'asd-mtg', version: 2, savedAt: Date.now(), deviceId: S.deviceId, deviceName: S.deviceName || '', players: S.players, decks: S.decks, seasons: S.seasons, games: S.games, deleted: S.deleted, settings: S.settings };
 }
 async function backup() {
   const data = JSON.stringify(backupData(), null, 1);
@@ -1298,37 +1307,132 @@ function validBackup(d) {
   return d && (d.app === 'asd-mtg' || d.app === 'dial-counter') && Array.isArray(d.games) && Array.isArray(d.players) && Array.isArray(d.decks) && Array.isArray(d.seasons) &&
     d.games.every(g => g && g.id && Array.isArray(g.seats)) && d.players.every(p => p && p.id && typeof p.name === 'string') && d.decks.every(x => x && x.id && Array.isArray(x.commanders));
 }
-function readBackup(f) {
-  const rd = new FileReader();
-  rd.onload = () => {
-    let d = null;
-    try { d = JSON.parse(rd.result); } catch (e) { d = null; }
-    if (!validBackup(d)) { toast('That file isn’t an ASD-MTG backup.'); return; }
-    importSheet(d);
-  };
-  rd.onerror = () => toast('Couldn’t read that file.');
-  rd.readAsText(f);
+function readBackups(files) {
+  const list = [...files];
+  Promise.all(list.map(f => new Promise(res => {
+    const rd = new FileReader();
+    rd.onload = () => { let d = null; try { d = JSON.parse(rd.result); } catch (e) {} res({ name: f.name, d: validBackup(d) ? d : null }); };
+    rd.onerror = () => res({ name: f.name, d: null });
+    rd.readAsText(f);
+  }))).then(results => {
+    const good = results.filter(r => r.d), bad = results.filter(r => !r.d);
+    if (!good.length) { toast(results.length > 1 ? 'None of those files are ASD-MTG backups.' : 'That file isn’t an ASD-MTG backup.'); return; }
+    if (bad.length) toast(bad.length === 1 ? 'Skipped 1 file that isn’t an ASD-MTG backup.' : `Skipped ${bad.length} files that aren’t ASD-MTG backups.`);
+    importSheet(good.map(r => r.d).sort((a, b) => (a.savedAt || 0) - (b.savedAt || 0)));
+  });
 }
-function importSheet(d) {
-  const newCount = (key) => { const have = new Set(S[key].map(x => x.id)); return d[key].filter(x => !have.has(x.id)).length; };
-  const ng = newCount('games'), np = newCount('players'), nd = newCount('decks'), ns = newCount('seasons');
+const plural = (n, word) => `${n} ${word}${n === 1 ? '' : 's'}`;
+const nameKey = s => String(s || '').trim().toLowerCase();
+const deckKey = d => `${d.playerId}|${d.commanders.map(c => nameKey(c.name)).join('/')}|${nameKey(d.name)}`;
+const gameKey = g => `${g.seats.map(s => s.playerId).sort().join(',')}|${g.winnerPlayerId || ''}`;
+
+/**
+ * Merge one or more backups into a copy of this device's data.
+ * Matching rules, so the same thing recorded on two devices isn't doubled:
+ *  - every item keeps a random unique id; the same id is the same item
+ *  - players with the same name are the same player
+ *  - decks with the same pilot and the same commander(s) and name are the same deck
+ *  - seasons with the same name are the same season
+ *  - games with the same id are the same game; a game with the same players and winner,
+ *    ending within 10 minutes of one already here, is treated as a duplicate
+ *  - anything deleted on any device stays deleted
+ * Returns { data, stats } without touching S.
+ */
+function planMerge(backups) {
+  const data = JSON.parse(JSON.stringify({ players: S.players, decks: S.decks, seasons: S.seasons, games: S.games, deleted: S.deleted }));
+  const st = { files: backups.length, games: 0, dupes: 0, players: 0, matchedPlayers: 0, decks: 0, seasons: 0, removed: 0, updated: 0 };
+  for (const d of backups) {
+    // Deletions travel with backups.
+    for (const k of DELETABLE) Object.assign(data.deleted[k], (d.deleted && d.deleted[k]) || {});
+    const pMap = new Map(), dMap = new Map(), sMap = new Map();
+    for (const p of d.players) {
+      if (data.deleted.players[p.id]) continue;
+      let mine = data.players.find(x => x.id === p.id);
+      if (mine) { if ((p.updated || 0) > (mine.updated || 0)) { Object.assign(mine, p); st.updated++; } pMap.set(p.id, mine.id); continue; }
+      mine = data.players.find(x => nameKey(x.name) === nameKey(p.name));
+      if (mine) { pMap.set(p.id, mine.id); st.matchedPlayers++; continue; }
+      data.players.push({ ...p }); pMap.set(p.id, p.id); st.players++;
+    }
+    for (const x of d.decks) {
+      if (data.deleted.decks[x.id]) continue;
+      const deck = { ...x, playerId: pMap.get(x.playerId) || x.playerId };
+      let mine = data.decks.find(y => y.id === x.id);
+      if (mine) { if ((x.updated || 0) > (mine.updated || 0)) { Object.assign(mine, deck); st.updated++; } dMap.set(x.id, mine.id); continue; }
+      mine = data.decks.find(y => deckKey(y) === deckKey(deck));
+      if (mine) { dMap.set(x.id, mine.id); continue; }
+      data.decks.push(deck); dMap.set(x.id, x.id); st.decks++;
+    }
+    for (const s of d.seasons) {
+      if (data.deleted.seasons[s.id]) continue;
+      let mine = data.seasons.find(y => y.id === s.id) || data.seasons.find(y => nameKey(y.name) === nameKey(s.name));
+      if (mine) {
+        if (mine.id === s.id && (s.updated || 0) > (mine.updated || 0)) Object.assign(mine, s);
+        else mine.start = Math.min(mine.start, s.start);
+        sMap.set(s.id, mine.id); continue;
+      }
+      data.seasons.push({ ...s }); sMap.set(s.id, s.id); st.seasons++;
+    }
+    for (const g of d.games) {
+      if (data.deleted.games[g.id] || data.games.some(y => y.id === g.id)) continue;
+      const game = JSON.parse(JSON.stringify(g));
+      game.seasonId = sMap.get(g.seasonId) || g.seasonId;
+      game.winnerPlayerId = g.winnerPlayerId ? (pMap.get(g.winnerPlayerId) || g.winnerPlayerId) : null;
+      for (const seat of game.seats) { seat.playerId = pMap.get(seat.playerId) || seat.playerId; if (seat.deckId) seat.deckId = dMap.get(seat.deckId) || seat.deckId; }
+      const twin = data.games.find(y => gameKey(y) === gameKey(game) && Math.abs((y.ended || 0) - (game.ended || 0)) < 10 * 60000);
+      if (twin) { st.dupes++; continue; }
+      data.games.push(game); st.games++;
+    }
+  }
+  // Apply deletions from every device.
+  for (const k of DELETABLE) {
+    const before = data[k].length;
+    data[k] = data[k].filter(x => !data.deleted[k][x.id]);
+    st.removed += before - data[k].length;
+  }
+  return { data, stats: st };
+}
+function applyMerge(plan) {
+  Object.assign(S, plan.data);
+  fixSeasons(); save(true);
+}
+function mergeSummary(st) {
+  const bits = [];
+  bits.push(st.games ? `adds ${plural(st.games, 'game')}` : 'adds no new games');
+  if (st.dupes) bits.push(`skips ${plural(st.dupes, 'duplicate game')}`);
+  if (st.players) bits.push(`adds ${plural(st.players, 'player')}`);
+  if (st.matchedPlayers) bits.push(`matches ${plural(st.matchedPlayers, 'player')} by name`);
+  if (st.decks) bits.push(`adds ${plural(st.decks, 'deck')}`);
+  if (st.seasons) bits.push(`adds ${plural(st.seasons, 'season')}`);
+  if (st.removed) bits.push(`removes ${st.removed} item${st.removed === 1 ? '' : 's'} deleted on another device`);
+  return bits.join(', ');
+}
+function importSheet(backups) {
+  const plan = planMerge(backups);
+  const single = backups.length === 1 ? backups[0] : null;
   let confirmReplace = false;
   openSheet('Restore or import', body => {
     body.textContent = '';
-    body.append(el('p', {}, el('b', { text: `Backup from ${d.savedAt ? new Date(d.savedAt).toLocaleString() : 'an unknown date'}` })),
-      el('p', { class: 'muted', text: `${d.players.length} players, ${d.decks.length} decks, ${d.seasons.length} seasons, ${d.games.length} games.` }),
+    body.append(el('h3', { text: backups.length === 1 ? 'Backup' : `${backups.length} backups` }),
+      el('div', { class: 'bklist' }, backups.map(d => el('div', { class: 'row' },
+        el('span', {}, el('b', { text: d.deviceName || (d.deviceId === S.deviceId ? 'This device' : 'Another device') }),
+          el('span', { class: 'muted', text: ` · ${d.savedAt ? new Date(d.savedAt).toLocaleString() : 'unknown date'}` })),
+        el('span', { class: 'muted', text: `${plural(d.games.length, 'game')}, ${plural(d.players.length, 'player')}` })))),
       el('h3', { text: 'Merge' }),
-      el('p', { class: 'muted', text: (ng || np || nd || ns)
-        ? `Adds what this device doesn’t have yet: ${ng} game${ng === 1 ? '' : 's'}, ${np} player${np === 1 ? '' : 's'}, ${nd} deck${nd === 1 ? '' : 's'}, ${ns} season${ns === 1 ? '' : 's'}. Newer edits to players and decks win. Nothing here is deleted.`
-        : 'Everything in this backup is already on this device. Merging would only pick up newer edits to players and decks.' }),
-      el('button', { class: 'btn gold', type: 'button', onclick: () => { const r = mergeBackup(d); closeSheet(); render(); toast(r); } }, 'Merge into this device'),
-      el('h3', { text: 'Replace' }),
-      el('p', { class: 'muted', text: `Makes this device an exact copy of the backup. The ${S.games.length} games here now are removed${S.live ? ', and the game in progress is discarded' : ''}.` }),
-      confirmReplace
-        ? el('div', { style: 'display:flex;gap:8px;flex-wrap:wrap;align-items:center' }, el('span', { class: 'muted', text: 'Replace everything on this device?' }),
-            el('button', { class: 'btn danger', type: 'button', onclick: () => { replaceWithBackup(d); closeSheet(); render(); toast('Replaced with the backup'); } }, 'Yes, replace'),
-            el('button', { class: 'btn ghost', type: 'button', onclick: () => { confirmReplace = false; refreshSheet(); } }, 'Cancel'))
-        : el('button', { class: 'btn danger', type: 'button', onclick: () => { confirmReplace = true; refreshSheet(); } }, 'Replace this device’s data'));
+      el('p', { class: 'muted', text: `Combines ${backups.length === 1 ? 'this backup' : 'these backups'} with what’s on this device: ${mergeSummary(plan.stats)}. ` +
+        'Players with the same name count as one player, and a game is never added twice. Nothing here is lost.' }),
+      el('button', { class: 'btn gold', type: 'button', onclick: () => {
+        applyMerge(plan); closeSheet(); render();
+        toast(plan.stats.games ? `Added ${plural(plan.stats.games, 'game')}${plan.stats.dupes ? `, skipped ${plan.stats.dupes} duplicate${plan.stats.dupes === 1 ? '' : 's'}` : ''}` : 'Merged. No new games.');
+      } }, backups.length === 1 ? 'Merge into this device' : `Merge ${backups.length} backups into this device`));
+    if (single) {
+      body.append(el('h3', { text: 'Replace' }),
+        el('p', { class: 'muted', text: `Makes this device an exact copy of the backup. The ${plural(S.games.length, 'game')} here now are removed${S.live ? ', and the game in progress is discarded' : ''}.` }),
+        confirmReplace
+          ? el('div', { style: 'display:flex;gap:8px;flex-wrap:wrap;align-items:center' }, el('span', { class: 'muted', text: 'Replace everything on this device?' }),
+              el('button', { class: 'btn danger', type: 'button', onclick: () => { replaceWithBackup(single); closeSheet(); render(); toast('Replaced with the backup'); } }, 'Yes, replace'),
+              el('button', { class: 'btn ghost', type: 'button', onclick: () => { confirmReplace = false; refreshSheet(); } }, 'Cancel'))
+          : el('button', { class: 'btn danger', type: 'button', onclick: () => { confirmReplace = true; refreshSheet(); } }, 'Replace this device’s data'));
+    }
     return 'Restore or import';
   });
 }
@@ -1342,23 +1446,11 @@ function fixSeasons() {
   for (const g of S.games) if (!ids.has(g.seasonId)) g.seasonId = (S.seasons.find(s => g.ended >= s.start && (!s.end || g.ended < s.end)) || S.seasons[S.seasons.length - 1]).id;
   if (S.ui.season !== 'all' && !ids.has(S.ui.season)) S.ui.season = currentSeason().id;
 }
-function mergeBackup(d) {
-  let added = 0;
-  for (const key of ['players', 'decks', 'seasons', 'games']) {
-    const byId = new Map(S[key].map(x => [x.id, x]));
-    for (const x of d[key]) {
-      const mine = byId.get(x.id);
-      if (!mine) { S[key].push(x); if (key === 'games') added++; }
-      else if (key !== 'games' && (x.updated || 0) > (mine.updated || 0)) Object.assign(mine, x);
-    }
-  }
-  fixSeasons(); save(true);
-  return added ? `Added ${added} game${added === 1 ? '' : 's'}` : 'Merged. No new games.';
-}
 function replaceWithBackup(d) {
   for (const pd of pending.values()) clearTimeout(pd.timer);
   pending.clear(); undoStack = [];
   S.players = d.players; S.decks = d.decks; S.seasons = d.seasons; S.games = d.games; S.live = null;
+  S.deleted = Object.assign({ games: {}, players: {}, decks: {}, seasons: {} }, d.deleted || {});
   if (d.settings) S.settings = Object.assign(fresh().settings, d.settings);
   S.setup = fresh().setup; S.lastBackup = d.savedAt || Date.now();
   fixSeasons(); save(true);
@@ -1388,7 +1480,7 @@ function editSeason(s) {
           s.updated = Date.now(); fixSeasons(); save(true); closeSheet(); render();
         } }, 'Save'),
         S.seasons.length > 1 && !n ? (confirmDel
-          ? el('button', { class: 'btn danger', type: 'button', onclick: () => { S.seasons = S.seasons.filter(x => x !== s); fixSeasons(); save(true); closeSheet(); render(); toast('Season deleted'); } }, 'Yes, delete it')
+          ? el('button', { class: 'btn danger', type: 'button', onclick: () => { forget('seasons', s.id); fixSeasons(); save(true); closeSheet(); render(); toast('Season deleted'); } }, 'Yes, delete it')
           : el('button', { class: 'btn danger', type: 'button', onclick: () => { confirmDel = true; refreshSheet(); } }, 'Delete season')) : null),
       n ? el('p', { class: 'hint', text: `${n} game${n === 1 ? ' is' : 's are'} in this season, so it can’t be deleted. Move them to another season from the Games page first.` }) : null);
     return 'Edit season';
@@ -1480,7 +1572,7 @@ function editPlayer(p, done) {
     } }, isNew ? 'Add player' : 'Save');
     body.append(el('h3', { text: 'Name' }), inp, el('h3', { text: 'Colour' }), colors, el('div', { style: 'margin-top:18px;display:flex;gap:8px;flex-wrap:wrap' }, saveBtn,
       !isNew && !S.games.some(g => g.seats.some(s => s.playerId === p.id)) ? el('button', { class: 'btn danger', type: 'button', onclick: () => {
-        S.players = S.players.filter(x => x.id !== p.id); S.decks = S.decks.filter(d => d.playerId !== p.id); save(true); closeSheet(); go('#/players');
+        forget('players', p.id); S.decks.filter(d => d.playerId === p.id).forEach(d => forget('decks', d.id)); save(true); closeSheet(); go('#/players');
       } }, 'Delete player') : null));
     if (isNew) setTimeout(() => inp.focus(), 50);
     return isNew ? 'New player' : 'Edit player';
@@ -1577,7 +1669,7 @@ function editDeck(d, playerId, done) {
     const foot = el('div', { style: 'margin-top:18px;display:flex;gap:8px;flex-wrap:wrap' }, saveBtn);
     if (!isNew) {
       foot.append(el('button', { class: 'btn', type: 'button', onclick: () => { d.retired = !d.retired; d.updated = Date.now(); save(true); closeSheet(); render(); } }, d.retired ? 'Bring back' : 'Retire deck'));
-      if (!S.games.some(g => g.seats.some(s => s.deckId === d.id))) foot.append(el('button', { class: 'btn danger', type: 'button', onclick: () => { S.decks = S.decks.filter(x => x.id !== d.id); save(true); closeSheet(); go('#/decks'); } }, 'Delete deck'));
+      if (!S.games.some(g => g.seats.some(s => s.deckId === d.id))) foot.append(el('button', { class: 'btn danger', type: 'button', onclick: () => { forget('decks', d.id); save(true); closeSheet(); go('#/decks'); } }, 'Delete deck'));
     }
     body.append(foot);
     return isNew ? 'New deck' : 'Edit deck';
@@ -1727,6 +1819,7 @@ function updateControls() {
     ctl.who.textContent = act ? act.name : '';
     ctl.end.classList.toggle('warn', !!ls);
     ctl.end.lastChild.textContent = ls ? 'End game' : 'End';
+    ctl.end.setAttribute('aria-label', ls ? 'End game' : 'End');
     ctl.undoB.disabled = !undoStack.length;
     ctl.first.hidden = g.turn !== 1;
     const showPass = Puck.status !== 'connected';

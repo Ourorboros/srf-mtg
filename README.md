@@ -46,3 +46,17 @@ Commander search and card art come from Scryfall and need an internet connection
 The current version shows in the footer and under **Settings (gear) → About**. **Check for updates** there loads the newest version right away. The [changelog](CHANGELOG.md) lists what changed in each version.
 
 When releasing, change the number in `version.js` (the only place it's set) and add an entry to `CHANGELOG.md`. Bug fixes bump the last number (0.1.0 → 0.1.1) and new features bump the middle one (0.1.1 → 0.2.0). The new number also gives the offline cache a fresh start, so devices pick up the release the next time they open the app.
+
+## Using several devices
+
+Each device keeps its own copy of the stats. To combine them:
+1. On each device, tap **Backup** and save the file to iCloud Drive (or AirDrop it to one device).
+2. On the device you want everything on, go to **gear → Restore or import**, select **all** the backup files at once, and tap **Merge**.
+
+Games are matched by their unique id and are never added twice. Players with the same name are treated as the same person, and anything deleted on one device stays deleted. Afterwards, save a backup from that device and **Replace** the others with it if you want every device identical.
+
+## Tests
+
+The `tests/` folder has an automated browser test for every feature: the table, life totals, multi-touch, counters, turns, the puck (with a fake Bluetooth device), turn times, stats, seasons, backups and multi-device merging, sounds, versions and iPad behaviour. They run on GitHub automatically after every push (the **Actions** tab shows the results).
+
+To run them on a computer: install Node.js, then run `npm install`, `npx playwright install chromium` and `npm test`.

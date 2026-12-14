@@ -3,6 +3,22 @@
 Versions follow MAJOR.MINOR.PATCH: bug fixes bump PATCH, new features bump MINOR.
 The version lives in `version.js`.
 
+## 0.6.0 (December 14, 2026)
+
+### New
+- **Merge backups from several devices.** In Restore or import, choose several backup files at once and they merge in one go.
+  - Every game keeps its random unique id, so the same game is never added twice, even if it's in several backups.
+  - Players with the same name are treated as the same person across devices, and so are matching decks and seasons. Stats combine instead of splitting.
+  - A game logged separately on two devices (same players and winner, ending within 10 minutes) is spotted and skipped as a duplicate.
+  - Deletions carry across: a game, player, deck or season deleted on one device stays deleted after a merge, and is removed on devices that still had it.
+  - The merge preview lists each backup (device and date) and what the merge will add, match or skip.
+- Each device can have a name (Settings → Backup and transfer), shown when merging.
+- New games record which device they were played on.
+- Automated test suite: 76 browser tests covering every feature, run by GitHub Actions on every push (see `tests/`).
+
+### Fixed
+- When the End button changes to "End game", screen readers now announce the new label.
+
 ## 0.5.0 (December 14, 2026)
 
 ### New

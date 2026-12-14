@@ -1,0 +1,13 @@
+{
+  "name": "asd-mtg",
+  "private": true,
+  "description": "ASD-MTG: Commander life counter and stats tracker",
+  "scripts": {
+    "test": "playwright test",
+    "test:headed": "playwright test --headed",
+    "test:report": "playwright show-report"
+  },
+  "devDependencies": {
+    "@playwright/test": "1.66.0"
+  }
+}
