@@ -1,0 +1,42 @@
+# Dial Counter v2: Commander Pod
+
+A Commander life counter and stats tracker for the iPad. It has big flat life totals, a home page, players and decks (commanders pulled from Scryfall, including partners and backgrounds), seasons and stats. It also supports the Turn Puck. Everything runs in the browser, and GitHub Pages only hosts the files.
+
+## Put it on GitHub Pages (from the iPad)
+
+1. In Safari, go to github.com and sign in (or make a free account).
+2. Tap **+** → **New repository**. Name it `dial-counter`, choose **Public** (Pages needs that on a free account), then tap **Create repository**.
+3. Tap **uploading an existing file** (or **Add file → Upload files**).
+4. Tap **choose your files**. In the Files app, open the unzipped `dial-counter-web` folder, tap **Select**, select **every** file, then tap **Open**. Upload the files themselves, not the folder or the zip.
+5. Tap **Commit changes**.
+6. Go to **Settings → Pages**. Set Source to **Deploy from a branch**, Branch to **main**, and the folder to **/ (root)**, then tap **Save**.
+7. After a minute or two, your address shows at the top of that page, like `https://YOUR-NAME.github.io/dial-counter/`.
+
+**Already uploaded v1?** Upload all of these files over it. The new `sw.js` makes the iPad load the new version. v2 keeps its data separately, so any v1 test games won't carry over.
+
+## First run
+
+1. **Players → Add player** for everyone in your group.
+2. **Decks → New deck**: pick the pilot, then search for the commander. If the commander has Partner, Choose a Background, Friends forever or a Doctor's companion, an **Add partner / Add background** button finds the right cards to pair it with. Tag up to three archetypes; this is optional, and it feeds the stats.
+3. **New game**: choose 2–6 players and their decks, then tap **Start game**.
+
+## At the table
+
+- Tap the **left half** of a player's area to subtract 1 life and the **right half** to add 1. Hold to change it by 10 at a time. The pending change shows above the number and gets logged after 1.5 seconds.
+- **⚙ (sliders icon)**: poison, energy, experience, commander damage taken from each opponent, and concede. On the far side of the table this sheet opens upside down, facing those players.
+- **Next turn** (or a press on the puck) passes the turn and times it. **End** asks who won and how the game ended, then saves the game to the current season.
+- The **home** button goes back to the menu, and the game keeps running. **Back to the game** returns to it.
+
+## Seasons and stats
+
+**Settings → Start a new season** closes the current season. Players and decks carry over. The **Season** picker at the top switches every page between one season and **All time**.
+
+## Turn Puck
+
+Open your address in the **Bluefy** browser, then go to **Puck → Connect puck** (on the table) or **Settings → Turn Puck**. Safari can't do Bluetooth; everything else works there. You can also **Share → Add to Home Screen** to get a full-screen app.
+
+## Your data
+
+All your data stays in that one browser on that one device. Safari and Bluefy keep separate copies. Use **Settings → Save backup / Restore backup** to move it between them or keep it safe. **Export CSV** gives one row per player per game.
+
+Commander search and card art come from Scryfall and need an internet connection. Art you've already seen is cached for offline use.
