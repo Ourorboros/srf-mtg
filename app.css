@@ -306,3 +306,8 @@ input,select,textarea{font-size:16px}
 .passbtn b{font-size:26px;font-weight:800;letter-spacing:.04em;text-transform:uppercase}
 .passbtn small{font-size:15px;font-weight:600;opacity:.85}
 @media (max-width:600px){.table.has-pass{padding-left:calc(52px + var(--safe-l));padding-right:calc(52px + var(--safe-r))}.passbtn{width:42px}.passbtn b{font-size:18px}.passbtn small{font-size:12px}}
+/* Logo: icon + name */
+.logo{flex-direction:row;align-items:center;gap:10px}
+.logo-ic{width:36px;height:36px;border-radius:9px;flex:none}
+.logo-t{display:flex;flex-direction:column;line-height:1.05}
+.logo-t b{font-size:19px;letter-spacing:.04em}

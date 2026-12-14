@@ -1,4 +1,4 @@
-/* Dial Counter v2: Commander life counter, game log and pod stats. */
+/* ASD-MTG: Commander life counter, game log and pod stats. */
 (() => {
 'use strict';
 
@@ -628,7 +628,7 @@ function header(active) {
   if (sel.value !== S.ui.season) { S.ui.season = 'all'; sel.value = 'all'; }
   sel.addEventListener('change', () => { S.ui.season = sel.value; save(); render(); });
   return el('header', { class: 'hdr' }, el('div', { class: 'hdr-in' },
-    el('a', { class: 'logo', href: '#/' }, el('small', { text: 'Dial Counter' }), el('b', { text: 'Commander Pod' })),
+    el('a', { class: 'logo', href: '#/', 'aria-label': 'ASD-MTG home' }, el('img', { class: 'logo-ic', src: 'icon-192.png', alt: '' }), el('span', { class: 'logo-t' }, el('b', { text: 'ASD-MTG' }), el('small', { text: 'Commander Pod' }))),
     nav,
     el('div', { class: 'hdr-tools' }, el('span', { class: 'lbl-tiny', text: 'Season' }), sel,
       el('button', { class: 'btn hbtn' + (backupDue() ? ' due' : ''), type: 'button', onclick: backup, title: 'Save a backup', 'aria-label': backupDue() ? 'Save backup (one is due)' : 'Save backup' }, icon('save'), el('span', { class: 'lbl', text: 'Backup' })),
@@ -1171,7 +1171,7 @@ function pageSettings(w) {
     el('div', { class: 'chips', style: 'gap:10px' },
       el('button', { class: 'btn gold', type: 'button', onclick: backup }, 'Save backup'),
       el('button', { class: 'btn', type: 'button', onclick: () => file.click() }, 'Restore or import'), file,
-      el('button', { class: 'btn', type: 'button', disabled: !S.games.length, onclick: () => shareFile(`dial-counter-games-${new Date().toISOString().slice(0, 10)}.csv`, makeCSV(), 'text/csv') }, 'Export CSV')),
+      el('button', { class: 'btn', type: 'button', disabled: !S.games.length, onclick: () => shareFile(`asd-mtg-games-${new Date().toISOString().slice(0, 10)}.csv`, makeCSV(), 'text/csv') }, 'Export CSV')),
     el('p', { class: 'hint', text: 'A backup holds every season, player, deck and game. To keep it safe, choose “Save to Files → iCloud Drive” in the share sheet. To move to another device, AirDrop the file, then use “Restore or import” there. CSV is for spreadsheets and can’t be imported back.' }),
     el('div', { class: 'row' }, el('label', { for: 'sw-remind', class: 'lab', text: 'Remind me to back up after 5 new games or 2 weeks' }), sw('backupReminder', 'sw-remind'))));
 
@@ -1198,15 +1198,15 @@ function backupBand() {
     el('button', { class: 'btn gold', type: 'button', onclick: backup }, 'Save backup'));
 }
 function backupData() {
-  return { app: 'dial-counter', version: 2, savedAt: Date.now(), players: S.players, decks: S.decks, seasons: S.seasons, games: S.games, settings: S.settings };
+  return { app: 'asd-mtg', version: 2, savedAt: Date.now(), players: S.players, decks: S.decks, seasons: S.seasons, games: S.games, settings: S.settings };
 }
 async function backup() {
   const data = JSON.stringify(backupData(), null, 1);
   const stamp = new Date().toISOString().slice(0, 16).replace('T', '_').replace(':', '');
-  if (await shareFile(`dial-counter-backup-${stamp}.json`, data, 'application/json')) { S.lastBackup = Date.now(); save(true); render(); toast('Backup saved'); }
+  if (await shareFile(`asd-mtg-backup-${stamp}.json`, data, 'application/json')) { S.lastBackup = Date.now(); save(true); render(); toast('Backup saved'); }
 }
 function validBackup(d) {
-  return d && d.app === 'dial-counter' && Array.isArray(d.games) && Array.isArray(d.players) && Array.isArray(d.decks) && Array.isArray(d.seasons) &&
+  return d && (d.app === 'asd-mtg' || d.app === 'dial-counter') && Array.isArray(d.games) && Array.isArray(d.players) && Array.isArray(d.decks) && Array.isArray(d.seasons) &&
     d.games.every(g => g && g.id && Array.isArray(g.seats)) && d.players.every(p => p && p.id && typeof p.name === 'string') && d.decks.every(x => x && x.id && Array.isArray(x.commanders));
 }
 function readBackup(f) {
@@ -1214,7 +1214,7 @@ function readBackup(f) {
   rd.onload = () => {
     let d = null;
     try { d = JSON.parse(rd.result); } catch (e) { d = null; }
-    if (!validBackup(d)) { toast('That file isn’t a Dial Counter backup.'); return; }
+    if (!validBackup(d)) { toast('That file isn’t an ASD-MTG backup.'); return; }
     importSheet(d);
   };
   rd.onerror = () => toast('Couldn’t read that file.');

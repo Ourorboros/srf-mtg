@@ -1,6 +1,6 @@
 // Offline cache. The version comes from version.js, so a new release gets a fresh cache.
 importScripts('./version.js');
-const VERSION = 'dial-counter-' + self.APP_VERSION;
+const VERSION = 'asd-mtg-' + self.APP_VERSION;
 const FILES = ['./', './index.html', './version.js', './app.js', './app.css', './manifest.webmanifest', './icon-192.png', './icon-512.png', './apple-touch-icon.png'];
 
 self.addEventListener('install', e => {

@@ -3,6 +3,13 @@
 Versions follow MAJOR.MINOR.PATCH: bug fixes bump PATCH, new features bump MINOR.
 The version lives in `version.js`.
 
+## 0.4.0 (December 14, 2026)
+
+### Changed
+- The app is now called **ASD-MTG**. The new name shows in the header, the browser tab and on the Home Screen.
+- New icon: a puzzle piece in the five Magic colours (white, blue, black, red, green).
+- Backup and CSV files are now named `asd-mtg-…`. Older Dial Counter backups can still be imported.
+
 ## 0.3.0 (December 14, 2026)
 
 ### New

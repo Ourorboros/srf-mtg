@@ -1,16 +1,16 @@
-# Dial Counter v2: Commander Pod
+# ASD-MTG
 
 A Commander life counter and stats tracker for the iPad. It has big flat life totals, a home page, players and decks (commanders pulled from Scryfall, including partners and backgrounds), seasons and stats. It also supports the Turn Puck. Everything runs in the browser, and GitHub Pages only hosts the files.
 
 ## Put it on GitHub Pages (from the iPad)
 
 1. In Safari, go to github.com and sign in (or make a free account).
-2. Tap **+** → **New repository**. Name it `dial-counter`, choose **Public** (Pages needs that on a free account), then tap **Create repository**.
+2. Tap **+** → **New repository**. Name it `srf-mtg` (or anything you like), choose **Public** (Pages needs that on a free account), then tap **Create repository**.
 3. Tap **uploading an existing file** (or **Add file → Upload files**).
 4. Tap **choose your files**. In the Files app, open the unzipped `dial-counter-web` folder, tap **Select**, select **every** file, then tap **Open**. Upload the files themselves, not the folder or the zip.
 5. Tap **Commit changes**.
 6. Go to **Settings → Pages**. Set Source to **Deploy from a branch**, Branch to **main**, and the folder to **/ (root)**, then tap **Save**.
-7. After a minute or two, your address shows at the top of that page, like `https://YOUR-NAME.github.io/dial-counter/`.
+7. After a minute or two, your address shows at the top of that page, like `https://YOUR-NAME.github.io/srf-mtg/`.
 
 **Already uploaded v1?** Upload all of these files over it. The new `sw.js` makes the iPad load the new version. v2 keeps its data separately, so any v1 test games won't carry over.
 
