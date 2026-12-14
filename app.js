@@ -76,7 +76,9 @@ const ICONS = {
   drop: 'M12 3s6 6.5 6 11a6 6 0 0 1-12 0c0-4.5 6-11 6-11z', shield: 'M12 3 5 6v6c0 4.5 3 7.5 7 9 4-1.5 7-4.5 7-9V6z',
   bolt: 'M13 2 4 14h7l-1 8 9-12h-7z', star: 'M12 3l2.7 5.6 6.1.9-4.4 4.3 1 6.1L12 17l-5.4 2.9 1-6.1-4.4-4.3 6.1-.9z',
   heart: 'M12 20s-7-4.4-9.3-8.6C1 8 3 4.5 6.5 4.5c2 0 3.4 1.2 4.5 2.6 1.1-1.4 2.5-2.6 4.5-2.6C19 4.5 21 8 19.3 11.4 17 15.6 12 20 12 20z',
-  close: 'M6 6l12 12M18 6 6 18', plus: 'M12 5v14M5 12h14', home: 'M3 11l9-8 9 8v10H3z',
+  close: 'M6 6l12 12M18 6 6 18',
+  gear: 'M12 15a3 3 0 1 0 0-6 3 3 0 0 0 0 6zM19.4 15a1.7 1.7 0 0 0 .3 1.8l.1.1a2 2 0 1 1-2.8 2.8l-.1-.1a1.7 1.7 0 0 0-1.8-.3 1.7 1.7 0 0 0-1 1.5V21a2 2 0 1 1-4 0v-.1a1.7 1.7 0 0 0-1.1-1.5 1.7 1.7 0 0 0-1.8.3l-.1.1a2 2 0 1 1-2.8-2.8l.1-.1a1.7 1.7 0 0 0 .3-1.8 1.7 1.7 0 0 0-1.5-1H3a2 2 0 1 1 0-4h.1a1.7 1.7 0 0 0 1.5-1.1 1.7 1.7 0 0 0-.3-1.8l-.1-.1a2 2 0 1 1 2.8-2.8l.1.1a1.7 1.7 0 0 0 1.8.3H9a1.7 1.7 0 0 0 1-1.5V3a2 2 0 1 1 4 0v.1a1.7 1.7 0 0 0 1 1.5 1.7 1.7 0 0 0 1.8-.3l.1-.1a2 2 0 1 1 2.8 2.8l-.1.1a1.7 1.7 0 0 0-.3 1.8V9a1.7 1.7 0 0 0 1.5 1H21a2 2 0 1 1 0 4h-.1a1.7 1.7 0 0 0-1.5 1z',
+  save: 'M12 3v12m0 0-4-4m4 4 4-4M4 17v2a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2v-2', plus: 'M12 5v14M5 12h14', home: 'M3 11l9-8 9 8v10H3z',
 };
 function icon(name, filled) {
   const s = document.createElementNS(SVGNS, 'svg');
@@ -145,7 +147,7 @@ function fresh() {
   return {
     v: 2, players: [], decks: [], seasons: [season], games: [], live: null,
     setup: { format: 'commander', life: 40, seats: [] },
-    settings: { sound: true, turnLimit: 180, alertRepeat: 60, alertHere: true },
+    settings: { sound: true, turnLimit: 180, alertRepeat: 60, alertHere: true, backupReminder: true },
     ui: { season: season.id }, lastBackup: null,
   };
 }
@@ -588,7 +590,7 @@ function go(hash) { if (location.hash === hash) render(); else location.hash = h
 window.addEventListener('hashchange', render);
 
 const NAV = [['home', 'Overview', '#/'], ['new', 'New game', '#/new'], ['players', 'Players', '#/players'], ['decks', 'Decks', '#/decks'],
-  ['commanders', 'Commanders', '#/commanders'], ['games', 'Games', '#/games'], ['stats', 'Stats', '#/stats'], ['settings', 'Settings', '#/settings']];
+  ['commanders', 'Commanders', '#/commanders'], ['games', 'Games', '#/games'], ['stats', 'Stats', '#/stats']];
 function header(active) {
   const nav = el('nav', { class: 'nav', 'aria-label': 'Sections' },
     NAV.map(([k, label, href]) => el('a', { href, 'aria-current': (active === k || (active === 'player' && k === 'players') || (active === 'deck' && k === 'decks')) ? 'page' : null }, label)));
@@ -601,7 +603,9 @@ function header(active) {
   return el('header', { class: 'hdr' }, el('div', { class: 'hdr-in' },
     el('a', { class: 'logo', href: '#/' }, el('small', { text: 'Dial Counter' }), el('b', { text: 'Commander Pod' })),
     nav,
-    el('div', { class: 'hdr-tools' }, el('span', { class: 'lbl-tiny', text: 'Season' }), sel)));
+    el('div', { class: 'hdr-tools' }, el('span', { class: 'lbl-tiny', text: 'Season' }), sel,
+      el('button', { class: 'btn hbtn' + (backupDue() ? ' due' : ''), type: 'button', onclick: backup, title: 'Save a backup', 'aria-label': backupDue() ? 'Save backup (one is due)' : 'Save backup' }, icon('save'), el('span', { class: 'lbl', text: 'Backup' })),
+      el('a', { class: 'btn hbtn', href: '#/settings', 'aria-current': active === 'settings' ? 'page' : null, title: 'Settings', 'aria-label': 'Settings' }, icon('gear'), el('span', { class: 'lbl', text: 'Settings' })))));
 }
 function footer() {
   return el('p', { class: 'sitefoot' }, 'Card images and data courtesy of ', el('a', { href: 'https://scryfall.com', target: '_blank', rel: 'noopener' }, 'Scryfall'),
@@ -645,7 +649,8 @@ function resumeBand() {
 // ---------- Overview ----------
 function pageHome(w) {
   const gs = seasonGames();
-  { const rb = resumeBand(); if (rb) w.append(rb); }
+  const rb = resumeBand(); if (rb) w.append(rb);
+  const bb = backupBand(); if (bb) w.append(bb);
   const ps = playerStats(gs);
   if (!S.games.length) {
     w.append(el('div', { class: 'cta' }, el('p', {}, el('b', { text: 'Welcome. ' }), 'Add your playgroup and their decks, then start a game. Stats build up as you log games.'),
@@ -978,10 +983,16 @@ function gameItem(g) {
     setTimeout(() => { if (del.isConnected && del.dataset.armed) { delete del.dataset.armed; del.textContent = ''; del.append(icon('close')); del.classList.remove('danger'); } }, 3000);
   });
   const season = S.seasons.find(s => s.id === g.seasonId);
+  let mover = null;
+  if (S.seasons.length > 1) {
+    mover = el('select', { class: 'sel sm', 'aria-label': 'Season for this game' }, S.seasons.slice().sort((a, b) => b.start - a.start).map(s => el('option', { value: s.id, text: s.name })));
+    mover.value = g.seasonId;
+    mover.addEventListener('change', () => { g.seasonId = mover.value; save(true); render(); toast('Moved to ' + S.seasons.find(s => s.id === mover.value).name); });
+  }
   return el('div', { class: 'gi' },
     el('div', {}, el('div', { class: 'w', text: wp ? `${wp.name} won` : 'Draw' }),
-      el('div', { class: 'm', text: [fmtDate(g.ended), `${g.turns} turns`, `${Math.round((g.ended - g.started) / 60000)} min`, g.method, season ? season.name : null].filter(Boolean).join(' · ') })),
-    del,
+      el('div', { class: 'm', text: [fmtDate(g.ended), `${g.turns} turns`, `${Math.round((g.ended - g.started) / 60000)} min`, g.method, mover ? null : (season ? season.name : null)].filter(Boolean).join(' · ') })),
+    el('div', { style: 'display:flex;gap:8px;align-items:center' }, mover, del),
     el('div', { class: 'seats' }, g.seats.map(s => {
       const p = playerById(s.playerId), d = deckById(s.deckId);
       return el('span', { class: s.won ? 'win' : '', text: `${p ? p.name : '?'}${d ? ' (' + (commanderLine(d) || deckTitle(d)) + ')' : ''}` });
@@ -1012,6 +1023,7 @@ function barList(rows, fmt) {
 function pageStats(w) {
   const gs = seasonGames();
   w.append(pagehead('Stats · ' + seasonLabel(), 'How the pod plays. Everything follows the season picker.'));
+  if (S.seasons.length > 1 || S.ui.season === 'all') w.append(seasonSummary());
   if (!gs.length) { w.append(el('div', { class: 'band empty', text: 'Stats appear once games are logged.' })); return; }
 
   // How games end + archetypes
@@ -1078,12 +1090,12 @@ function pageSettings(w) {
   // Seasons
   const cur = currentSeason();
   const sbox = el('section', { class: 'panelbox' }, el('h2', { class: 'sec', text: 'Seasons' }));
-  for (const s of S.seasons.slice().reverse()) {
+  for (const s of S.seasons.slice().sort((a, b) => b.start - a.start)) {
     const n = S.games.filter(g => g.seasonId === s.id).length;
-    sbox.append(el('div', { class: 'row' }, el('span', {}, el('b', { text: s.name }), el('span', { class: 'muted', text: ` · ${fmtDate(s.start)} – ${s.end ? fmtDate(s.end) : 'now'} · ${n} games` })),
-      el('button', { class: 'btn sm', type: 'button', onclick: () => renameSeason(s) }, 'Rename')));
+    sbox.append(el('div', { class: 'row' }, el('span', {}, el('b', { text: s.name }), el('span', { class: 'muted', text: ` · ${fmtDate(s.start)} – ${s.end ? fmtDate(s.end) : 'now'} · ${n} game${n === 1 ? '' : 's'}${s === cur ? ' · current' : ''}` })),
+      el('button', { class: 'btn sm', type: 'button', onclick: () => editSeason(s) }, 'Edit')));
   }
-  sbox.append(el('div', { class: 'row' }, el('span', { class: 'muted', text: `New games go into ${cur.name}.` }),
+  sbox.append(el('div', { class: 'row' }, el('span', { class: 'muted', text: `New games go into ${cur.name}. A game can be moved to another season from the Games page.` }),
     el('button', { class: 'btn gold', type: 'button', onclick: newSeason }, 'Start a new season')));
   w.append(sbox);
 
@@ -1107,37 +1119,172 @@ function pageSettings(w) {
   w.append(el('section', { class: 'panelbox' }, el('h2', { class: 'sec', text: 'Turn Puck' }), puckRow()));
 
   // Data
-  const file = el('input', { type: 'file', accept: '.json,application/json', hidden: true });
-  file.addEventListener('change', () => { if (file.files[0]) restore(file.files[0]); file.value = ''; });
-  w.append(el('section', { class: 'panelbox' }, el('h2', { class: 'sec', text: 'Your data' }),
-    el('p', { class: 'muted', text: `${S.players.length} players, ${S.decks.length} decks, ${S.games.length} games. ${S.lastBackup ? 'Last backup ' + fmtDate(S.lastBackup) + '.' : 'No backup yet.'} Everything is stored in this browser on this device, so save a backup now and then.` }),
+  const file = el('input', { type: 'file', accept: '.json,application/json,text/plain', hidden: true });
+  file.addEventListener('change', () => { if (file.files[0]) readBackup(file.files[0]); file.value = ''; });
+  const since = gamesSinceBackup();
+  w.append(el('section', { class: 'panelbox', id: 'data' }, el('h2', { class: 'sec', text: 'Backup and transfer' }),
+    el('p', { class: 'muted', text: `${S.players.length} players, ${S.decks.length} decks, ${S.seasons.length} season${S.seasons.length === 1 ? '' : 's'}, ${S.games.length} games. ` +
+      (S.lastBackup ? `Last backup ${fmtDate(S.lastBackup)}${since ? `, ${since} game${since === 1 ? '' : 's'} ago` : ', nothing new since'}.` : 'No backup yet.') }),
     el('div', { class: 'chips', style: 'gap:10px' },
       el('button', { class: 'btn gold', type: 'button', onclick: backup }, 'Save backup'),
-      el('button', { class: 'btn', type: 'button', onclick: () => file.click() }, 'Restore backup'), file,
-      el('button', { class: 'btn', type: 'button', disabled: !S.games.length, onclick: () => shareFile('dial-counter-games.csv', makeCSV(), 'text/csv') }, 'Export CSV'))));
+      el('button', { class: 'btn', type: 'button', onclick: () => file.click() }, 'Restore or import'), file,
+      el('button', { class: 'btn', type: 'button', disabled: !S.games.length, onclick: () => shareFile(`dial-counter-games-${new Date().toISOString().slice(0, 10)}.csv`, makeCSV(), 'text/csv') }, 'Export CSV')),
+    el('p', { class: 'hint', text: 'A backup holds every season, player, deck and game. To keep it safe, choose “Save to Files → iCloud Drive” in the share sheet. To move to another device, AirDrop the file, then use “Restore or import” there. CSV is for spreadsheets and can’t be imported back.' }),
+    el('div', { class: 'row' }, el('label', { for: 'sw-remind', class: 'lab', text: 'Remind me to back up after 5 new games or 2 weeks' }), sw('backupReminder', 'sw-remind'))));
 }
-function renameSeason(s) {
-  openSheet('Rename season', body => {
+
+// ---------- Backup ----------
+const gamesSinceBackup = () => S.games.filter(g => g.ended > (S.lastBackup || 0)).length;
+function backupDue() {
+  if (S.settings.backupReminder === false || !S.games.length) return false;
+  const since = gamesSinceBackup();
+  if (!since) return false;
+  return !S.lastBackup || since >= 5 || Date.now() - S.lastBackup > 14 * 86400000;
+}
+function backupBand() {
+  if (!backupDue()) return null;
+  const since = gamesSinceBackup();
+  return el('div', { class: 'cta warnband' }, el('p', {}, el('b', { text: 'Time for a backup. ' }),
+    `${since} game${since === 1 ? '' : 's'} ${S.lastBackup ? 'since your last backup' : 'and no backup yet'}. Your stats only live in this browser.`),
+    el('button', { class: 'btn gold', type: 'button', onclick: backup }, 'Save backup'));
+}
+function backupData() {
+  return { app: 'dial-counter', version: 2, savedAt: Date.now(), players: S.players, decks: S.decks, seasons: S.seasons, games: S.games, settings: S.settings };
+}
+async function backup() {
+  const data = JSON.stringify(backupData(), null, 1);
+  const stamp = new Date().toISOString().slice(0, 16).replace('T', '_').replace(':', '');
+  if (await shareFile(`dial-counter-backup-${stamp}.json`, data, 'application/json')) { S.lastBackup = Date.now(); save(true); render(); toast('Backup saved'); }
+}
+function validBackup(d) {
+  return d && d.app === 'dial-counter' && Array.isArray(d.games) && Array.isArray(d.players) && Array.isArray(d.decks) && Array.isArray(d.seasons) &&
+    d.games.every(g => g && g.id && Array.isArray(g.seats)) && d.players.every(p => p && p.id && typeof p.name === 'string') && d.decks.every(x => x && x.id && Array.isArray(x.commanders));
+}
+function readBackup(f) {
+  const rd = new FileReader();
+  rd.onload = () => {
+    let d = null;
+    try { d = JSON.parse(rd.result); } catch (e) { d = null; }
+    if (!validBackup(d)) { toast('That file isn’t a Dial Counter backup.'); return; }
+    importSheet(d);
+  };
+  rd.onerror = () => toast('Couldn’t read that file.');
+  rd.readAsText(f);
+}
+function importSheet(d) {
+  const newCount = (key) => { const have = new Set(S[key].map(x => x.id)); return d[key].filter(x => !have.has(x.id)).length; };
+  const ng = newCount('games'), np = newCount('players'), nd = newCount('decks'), ns = newCount('seasons');
+  let confirmReplace = false;
+  openSheet('Restore or import', body => {
     body.textContent = '';
+    body.append(el('p', {}, el('b', { text: `Backup from ${d.savedAt ? new Date(d.savedAt).toLocaleString() : 'an unknown date'}` })),
+      el('p', { class: 'muted', text: `${d.players.length} players, ${d.decks.length} decks, ${d.seasons.length} seasons, ${d.games.length} games.` }),
+      el('h3', { text: 'Merge' }),
+      el('p', { class: 'muted', text: (ng || np || nd || ns)
+        ? `Adds what this device doesn’t have yet: ${ng} game${ng === 1 ? '' : 's'}, ${np} player${np === 1 ? '' : 's'}, ${nd} deck${nd === 1 ? '' : 's'}, ${ns} season${ns === 1 ? '' : 's'}. Newer edits to players and decks win. Nothing here is deleted.`
+        : 'Everything in this backup is already on this device. Merging would only pick up newer edits to players and decks.' }),
+      el('button', { class: 'btn gold', type: 'button', onclick: () => { const r = mergeBackup(d); closeSheet(); render(); toast(r); } }, 'Merge into this device'),
+      el('h3', { text: 'Replace' }),
+      el('p', { class: 'muted', text: `Makes this device an exact copy of the backup. The ${S.games.length} games here now are removed${S.live ? ', and the game in progress is discarded' : ''}.` }),
+      confirmReplace
+        ? el('div', { style: 'display:flex;gap:8px;flex-wrap:wrap;align-items:center' }, el('span', { class: 'muted', text: 'Replace everything on this device?' }),
+            el('button', { class: 'btn danger', type: 'button', onclick: () => { replaceWithBackup(d); closeSheet(); render(); toast('Replaced with the backup'); } }, 'Yes, replace'),
+            el('button', { class: 'btn ghost', type: 'button', onclick: () => { confirmReplace = false; refreshSheet(); } }, 'Cancel'))
+        : el('button', { class: 'btn danger', type: 'button', onclick: () => { confirmReplace = true; refreshSheet(); } }, 'Replace this device’s data'));
+    return 'Restore or import';
+  });
+}
+function fixSeasons() {
+  if (!S.seasons.length) S.seasons = fresh().seasons;
+  S.seasons.sort((a, b) => a.start - b.start);
+  // Exactly one open season: the latest. Close any earlier open one when the next begins.
+  for (let i = 0; i < S.seasons.length - 1; i++) if (!S.seasons[i].end) S.seasons[i].end = S.seasons[i + 1].start;
+  S.seasons[S.seasons.length - 1].end = null;
+  const ids = new Set(S.seasons.map(s => s.id));
+  for (const g of S.games) if (!ids.has(g.seasonId)) g.seasonId = (S.seasons.find(s => g.ended >= s.start && (!s.end || g.ended < s.end)) || S.seasons[S.seasons.length - 1]).id;
+  if (S.ui.season !== 'all' && !ids.has(S.ui.season)) S.ui.season = currentSeason().id;
+}
+function mergeBackup(d) {
+  let added = 0;
+  for (const key of ['players', 'decks', 'seasons', 'games']) {
+    const byId = new Map(S[key].map(x => [x.id, x]));
+    for (const x of d[key]) {
+      const mine = byId.get(x.id);
+      if (!mine) { S[key].push(x); if (key === 'games') added++; }
+      else if (key !== 'games' && (x.updated || 0) > (mine.updated || 0)) Object.assign(mine, x);
+    }
+  }
+  fixSeasons(); save(true);
+  return added ? `Added ${added} game${added === 1 ? '' : 's'}` : 'Merged. No new games.';
+}
+function replaceWithBackup(d) {
+  for (const pd of pending.values()) clearTimeout(pd.timer);
+  pending.clear(); undoStack = [];
+  S.players = d.players; S.decks = d.decks; S.seasons = d.seasons; S.games = d.games; S.live = null;
+  if (d.settings) S.settings = Object.assign(fresh().settings, d.settings);
+  S.setup = fresh().setup; S.lastBackup = d.savedAt || Date.now();
+  fixSeasons(); save(true);
+}
+
+// ---------- Seasons ----------
+const toDateInput = t => { const x = new Date(t); return `${x.getFullYear()}-${String(x.getMonth() + 1).padStart(2, '0')}-${String(x.getDate()).padStart(2, '0')}`; };
+const fromDateInput = v => { const [y, m, dd] = v.split('-').map(Number); return new Date(y, m - 1, dd).getTime(); };
+function editSeason(s) {
+  let confirmDel = false;
+  openSheet('Edit season', body => {
+    body.textContent = '';
+    const n = S.games.filter(g => g.seasonId === s.id).length;
     const inp = el('input', { type: 'text', value: s.name, 'aria-label': 'Season name' });
-    body.append(inp, el('div', { style: 'margin-top:12px' }, el('button', { class: 'btn gold', type: 'button', onclick: () => { s.name = inp.value.trim() || s.name; save(true); closeSheet(); render(); } }, 'Save')));
-    setTimeout(() => inp.focus(), 50);
-    return 'Rename season';
+    const start = el('input', { type: 'date', value: toDateInput(s.start), 'aria-label': 'Start date' });
+    body.append(el('h3', { text: 'Name' }), inp, el('h3', { text: 'Started' }), start,
+      el('p', { class: 'hint', text: s.end ? `Ended ${fmtDate(s.end)}. The next season’s start date sets when this one ends.` : 'This is the current season.' }),
+      el('div', { style: 'margin-top:12px;display:flex;gap:8px;flex-wrap:wrap' },
+        el('button', { class: 'btn gold', type: 'button', onclick: () => {
+          s.name = inp.value.trim() || s.name;
+          if (start.value) {
+            s.start = fromDateInput(start.value);
+            const sorted = S.seasons.slice().sort((a, b) => a.start - b.start);
+            const i = sorted.indexOf(s);
+            if (i > 0) sorted[i - 1].end = s.start;
+          }
+          s.updated = Date.now(); fixSeasons(); save(true); closeSheet(); render();
+        } }, 'Save'),
+        S.seasons.length > 1 && !n ? (confirmDel
+          ? el('button', { class: 'btn danger', type: 'button', onclick: () => { S.seasons = S.seasons.filter(x => x !== s); fixSeasons(); save(true); closeSheet(); render(); toast('Season deleted'); } }, 'Yes, delete it')
+          : el('button', { class: 'btn danger', type: 'button', onclick: () => { confirmDel = true; refreshSheet(); } }, 'Delete season')) : null),
+      n ? el('p', { class: 'hint', text: `${n} game${n === 1 ? ' is' : 's are'} in this season, so it can’t be deleted. Move them to another season from the Games page first.` }) : null);
+    return 'Edit season';
   });
 }
 function newSeason() {
   openSheet('Start a new season', body => {
     body.textContent = '';
     const inp = el('input', { type: 'text', value: `Season ${S.seasons.length + 1}`, 'aria-label': 'New season name' });
-    body.append(el('p', { class: 'muted', text: `${currentSeason().name} ends today. Players and decks carry over; stats for each season stay separate, and “All time” still shows everything.` }), inp,
+    body.append(el('p', { class: 'muted', text: `${currentSeason().name} ends today. Players and decks carry over; each season keeps its own stats, and “All time” still shows everything.` }), inp,
       el('div', { style: 'margin-top:12px' }, el('button', { class: 'btn gold', type: 'button', onclick: () => {
-        const now = Date.now(); const c = currentSeason(); if (c) c.end = now;
-        const s = { id: uid(), name: inp.value.trim() || `Season ${S.seasons.length + 1}`, start: now, end: null };
+        const now = Date.now(); const c = currentSeason(); if (c) { c.end = now; c.updated = now; }
+        const s = { id: uid(), name: inp.value.trim() || `Season ${S.seasons.length + 1}`, start: now, end: null, updated: now };
         S.seasons.push(s); S.ui.season = s.id; save(true); closeSheet(); render(); toast(`${s.name} started`);
       } }, 'Start season')));
     return 'Start a new season';
   });
 }
+function seasonSummary() {
+  const rows = S.seasons.slice().sort((a, b) => b.start - a.start).map(s => {
+    const gs = S.games.filter(g => g.seasonId === s.id).sort((a, b) => a.ended - b.ended);
+    const ps = playerStats(gs), cs = commanderStats(gs).sort((a, b) => b.games - a.games);
+    return { s, gs, champ: ps[0], cmd: cs[0] };
+  });
+  const tb = el('tbody', {}, rows.map(r => el('tr', { class: 'link', tabindex: '0', onclick: () => { S.ui.season = r.s.id; save(); render(); } },
+    el('td', {}, el('b', { text: r.s.name }), el('div', { class: 'muted', style: 'font-size:12px', text: `${fmtShort(r.s.start)} – ${r.s.end ? fmtShort(r.s.end) : 'now'}` })),
+    el('td', { class: 'r num', text: r.gs.length }),
+    el('td', {}, r.champ ? `${playerById(r.champ.id).name} (${r.champ.wins} wins, ${pct(r.champ.wins, r.champ.games)})` : '—'),
+    el('td', { class: 'hide-s' }, r.cmd ? r.cmd.name : '—'))));
+  return el('section', { class: 'band' }, el('div', { class: 'sechead' }, el('h2', { class: 'sec', text: 'Seasons' }), el('p', { text: 'Tap a season to see its stats.' })),
+    el('div', { class: 'pad scroll' }, el('table', { class: 'tbl' }, el('thead', {}, el('tr', {}, el('th', { text: 'Season' }), el('th', { class: 'r', text: 'Games' }),
+      el('th', { text: 'Leader' }), el('th', { class: 'hide-s', text: 'Most played commander' }))), tb)));
+}
+
 function makeCSV() {
   const head = 'game_id,season,started,ended,duration_min,format,turns,how_it_ended,seat,turn_order,player,deck,commanders,colour_identity,final_life,poison,max_commander_damage_taken,out_on_turn,winner,turns_taken,avg_turn_sec,longest_turn_sec';
   const esc = s => { s = String(s == null ? '' : s); return /[",\n\r]/.test(s) ? '"' + s.replace(/"/g, '""') + '"' : s; };
@@ -1164,25 +1311,6 @@ async function shareFile(name, text, type) {
     return true;
   } catch (e) { toast('This browser couldn’t save the file.'); return false; }
 }
-async function backup() {
-  const data = JSON.stringify({ app: 'dial-counter', version: 2, savedAt: Date.now(), players: S.players, decks: S.decks, seasons: S.seasons, games: S.games, settings: S.settings }, null, 1);
-  if (await shareFile(`dial-counter-backup-${new Date().toISOString().slice(0, 10)}.json`, data, 'application/json')) { S.lastBackup = Date.now(); save(true); render(); }
-}
-function restore(f) {
-  const rd = new FileReader();
-  rd.onload = () => {
-    try {
-      const d = JSON.parse(rd.result);
-      if (!d || d.app !== 'dial-counter' || !Array.isArray(d.games)) throw new Error('not a backup');
-      const merge = (key) => { const have = new Set(S[key].map(x => x.id)); let n = 0; for (const x of d[key] || []) if (x && x.id && !have.has(x.id)) { S[key].push(x); n++; } return n; };
-      merge('players'); merge('decks'); merge('seasons');
-      const n = merge('games');
-      save(true); render();
-      toast(n ? `Restored ${n} game${n === 1 ? '' : 's'}` : 'Everything in that backup is already here');
-    } catch (e) { toast('That file isn’t a Dial Counter backup.'); }
-  };
-  rd.readAsText(f);
-}
 
 // =====================================================================
 // Editors: player and deck
@@ -1204,6 +1332,7 @@ function editPlayer(p, done) {
       let target = p;
       if (isNew) { target = { id: uid(), name, color: draft.color, created: Date.now() }; S.players.push(target); }
       else { target.name = name; target.color = draft.color; }
+      target.updated = Date.now();
       save(true); closeSheet(); if (done) done(target);
     } }, isNew ? 'Add player' : 'Save');
     body.append(el('h3', { text: 'Name' }), inp, el('h3', { text: 'Colour' }), colors, el('div', { style: 'margin-top:18px;display:flex;gap:8px;flex-wrap:wrap' }, saveBtn,
@@ -1286,13 +1415,14 @@ function editDeck(d, playerId, done) {
       if (!draft.playerId) { toast('Choose a pilot.'); return; }
       if (!draft.commanders.length && !draft.name.trim()) { toast('Choose a commander or name the deck.'); return; }
       draft.name = draft.name.trim();
+      draft.updated = Date.now();
       if (draft.name && first && draft.name === first.name) draft.name = '';
       if (isNew) S.decks.push(draft); else Object.assign(d, draft);
       save(true); closeSheet(); if (done) done(isNew ? draft : d);
     } }, isNew ? 'Add deck' : 'Save deck');
     const foot = el('div', { style: 'margin-top:18px;display:flex;gap:8px;flex-wrap:wrap' }, saveBtn);
     if (!isNew) {
-      foot.append(el('button', { class: 'btn', type: 'button', onclick: () => { d.retired = !d.retired; save(true); closeSheet(); render(); } }, d.retired ? 'Bring back' : 'Retire deck'));
+      foot.append(el('button', { class: 'btn', type: 'button', onclick: () => { d.retired = !d.retired; d.updated = Date.now(); save(true); closeSheet(); render(); } }, d.retired ? 'Bring back' : 'Retire deck'));
       if (!S.games.some(g => g.seats.some(s => s.deckId === d.id))) foot.append(el('button', { class: 'btn danger', type: 'button', onclick: () => { S.decks = S.decks.filter(x => x.id !== d.id); save(true); closeSheet(); go('#/decks'); } }, 'Delete deck'));
     }
     body.append(foot);

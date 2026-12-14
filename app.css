@@ -266,3 +266,18 @@ dialog.flip{transform:rotate(180deg)}
 .puckdot.on{background:var(--ok)}
 .puckdot.busy{background:#f5c542}
 @media (max-width:760px){.bar-ctl .lbl{display:none}.bar-ctl .btn{padding:0 10px}}
+.warnband{background:linear-gradient(90deg,#3a1d12,#141414)}
+.sel.sm{padding:6px 28px 6px 10px;font-size:13px;min-height:34px}
+input[type=date]{width:100%;padding:12px 14px;background:#0b0b0e;border:1px solid var(--line);border-radius:4px;color:var(--ink);font:inherit;color-scheme:dark}
+/* Header: every section visible, Settings and Backup always on screen */
+.nav{flex-wrap:wrap;overflow:visible;min-width:0}
+.hbtn{display:inline-flex;align-items:center;gap:6px;min-height:40px;padding:6px 12px;text-decoration:none;position:relative}
+.hbtn svg{width:18px;height:18px}
+.hbtn[aria-current=page]{border-color:var(--gold);color:var(--gold)}
+.hbtn.due::after{content:"";position:absolute;top:5px;right:5px;width:8px;height:8px;border-radius:50%;background:#f97316;box-shadow:0 0 0 2px #17140d}
+@media (max-width:860px){.hbtn .lbl{display:none}.hdr-in{gap:10px}.nav a{padding:6px 8px;font-size:14px}}
+.hdr-tools{margin-left:auto}
+@media (max-width:1280px){
+  .hdr-in{row-gap:6px}
+  .nav{order:3;flex:1 1 100%;gap:2px 4px;margin:0 -8px}
+}

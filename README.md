@@ -29,7 +29,7 @@ A Commander life counter and stats tracker for the iPad. It has big flat life to
 
 ## Seasons and stats
 
-**Settings → Start a new season** closes the current season. Players and decks carry over. The **Season** picker at the top switches every page between one season and **All time**.
+Tap the **gear** (top right) → **Start a new season** to close the current one. Players and decks carry over. The **Season** picker at the top switches every page between one season and **All time**.
 
 ## Turn Puck
 
@@ -37,6 +37,6 @@ Open your address in the **Bluefy** browser, then go to **Puck → Connect puck*
 
 ## Your data
 
-All your data stays in that one browser on that one device. Safari and Bluefy keep separate copies. Use **Settings → Save backup / Restore backup** to move it between them or keep it safe. **Export CSV** gives one row per player per game.
+All your data stays in that one browser on that one device. Safari and Bluefy keep separate copies. Tap the **Backup** button (top right, with an orange dot when one is due) and choose **Save to Files → iCloud Drive**. To move everything to another device, AirDrop that file and use **gear → Restore or import** there. You can merge it in, or make an exact copy. **Export CSV** gives one row per player per game.
 
 Commander search and card art come from Scryfall and need an internet connection. Art you've already seen is cached for offline use.
