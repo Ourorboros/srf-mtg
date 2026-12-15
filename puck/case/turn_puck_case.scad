@@ -1,8 +1,7 @@
-// Turn Puck case: a 3D-printable enclosure for the Dial Counter turn puck.
+// Turn Puck case: a 3D-printable enclosure for the ASD-MTG Turn Puck (button and lights only).
 //
 // Fits: Adafruit 100 mm Massive Arcade Button (white), 24-LED NeoPixel ring (#1586),
-//       Seeed XIAO ESP32-C3, MAX98357A I2S amp (#3006), 40 mm 4-ohm speaker (Adafruit #3968 or Ole Wolff OWS-4021TA-4),
-//       1200 mAh LiPo (62 x 34 x 5 mm), 10 mm vibration disc (#1201),
+//       Seeed XIAO ESP32-C3, 1200 mAh LiPo (62 x 34 x 5 mm),
 //       mini round rocker switch (14.4 mm hole).
 //
 // Two parts:  part = "body"  (the base)   and   part = "lid"  (the top plate).
@@ -41,7 +40,7 @@ fit     = 0.3;
 screw_hole  = 2.6;          // M3 self-tapping pilot (4.0 for heat-set inserts)
 screw_clear = 3.4;
 boss_d      = 8;
-foot_d      = 12.5;         // recess for stick-on rubber feet (use ~6 mm tall feet: the speaker fires downward)
+foot_d      = 12.5;         // recess for stick-on rubber feet, so the puck doesn't slide when slapped
 foot_depth  = 0.8;
 
 $fn = 96;
@@ -53,9 +52,6 @@ boss_r = Ri - boss_d / 2 + 1;
 boss_angles = [45, 135, 225, 315];
 
 // Where things sit on the floor (centre = under the button)
-spk_d   = 40.6;  spk_pos   = [-(switch_column_d / 2 + spk_d / 2 + 1), 0];
-amp_w   = 19;    amp_l     = 21;   amp_pos = [36, -22];    // MAX98357A breakout, taped down
-motor_pos = [38, 14];
 bat_l = 62; bat_t = 5.5; bat_y = sqrt(pow(Ri - 1, 2) - pow(bat_l / 2, 2)) - bat_t / 2 - 1;
 xiao_w = 17.8; xiao_l = 21.0; xiao_standoff = 3;
 xiao_y0 = -(Ri - 0.5);
@@ -78,8 +74,6 @@ module body() {
 
             battery_slot();
             xiao_cradle();
-            speaker_ring();
-            amp_corners();
         }
 
         for (a = boss_angles)
@@ -89,8 +83,6 @@ module body() {
         usb_opening();
         charge_window();
         switch_window();
-        speaker_grille();
-        motor_pocket();
         feet();
     }
 }
@@ -126,44 +118,11 @@ module charge_window() {
 }
 
 // Power switch: round hole for a 14.4 mm snap-in mini rocker (Adam Tech SW-R3-1A-A-1-2).
-// Set power_switch_d to match yours; it sits high so its body clears the amp and the XIAO.
+// Set power_switch_d to match yours; it sits high so its body clears the XIAO.
 power_switch_d = 14.4;
 module switch_window() {
     rotate(-55) translate([Ri - 2, 0, floor_t + 24]) rotate([0, 90, 0])
         cylinder(d = power_switch_d, h = wall + 4);
-}
-
-// Speaker faces down onto a grille in the floor; a low ring keeps it centred.
-module speaker_ring() {
-    translate([spk_pos[0], spk_pos[1], floor_t])
-        difference() {
-            cylinder(d = spk_d + 2.4, h = 3);
-            translate([0, 0, -1]) cylinder(d = spk_d, h = 5);
-        }
-}
-module speaker_grille() {
-    translate([spk_pos[0], spk_pos[1], -1]) {
-        cylinder(d = 3, h = floor_t + 2);
-        for (ring = [1 : 3])
-            for (a = [0 : 360 / (ring * 6) : 359.9])
-                rotate(a + ring * 10) translate([ring * 5.2, 0, 0]) cylinder(d = 3, h = floor_t + 2);
-    }
-    // a few slots low in the side wall next to the speaker, so sound gets out sideways too
-    for (a = [165, 180, 195])
-        rotate(a) translate([Ri - 1, 0, floor_t + 2])
-            cube([wall + 3, 3, 8]);
-}
-
-// Four corner stops so the amp board can be taped down in the right place.
-module amp_corners() {
-    translate([amp_pos[0], amp_pos[1], floor_t - 0.5])
-        for (sx = [-1, 1], sy = [-1, 1])
-            translate([sx * (amp_w / 2 + 0.8) - 0.8, sy * (amp_l / 2 + 0.8) - 0.8, 0])
-                cube([1.6, 1.6, 3]);
-}
-
-module motor_pocket() {
-    translate([motor_pos[0], motor_pos[1], floor_t - 1.2]) cylinder(d = 10.6, h = 2);
 }
 
 module feet() {

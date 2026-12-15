@@ -3,6 +3,15 @@
 Versions follow MAJOR.MINOR.PATCH: bug fixes bump PATCH, new features bump MINOR.
 The version lives in `version.js`.
 
+## Puck hardware update (December 14, 2026)
+
+The website itself is unchanged, so its version stays at 0.7.0.
+
+### Changed
+- The Turn Puck is now just a button and lights. The app already handles timing and plays the sounds, so the puck's speaker, amplifier and vibration motor (and their transistor, diode and resistor) are gone.
+- The case no longer has the speaker grille, amplifier stops or motor pocket.
+- The puck guide (`puck/README.md`) now includes step-by-step assembly.
+
 ## 0.7.0 (December 14, 2026)
 
 ### Changed

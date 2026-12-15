@@ -2,13 +2,7 @@ Manufacturer,Manufacturer Part Number,Quantity,Description,Notes
 Seeed Technology,113991054,1,Seeed Studio XIAO ESP32-C3,
 Adafruit Industries,1586,1,NeoPixel Ring 24 x RGB LED,Plain RGB (not RGBW)
 Adafruit Industries,1187,1,Massive Arcade Button with LED 100mm White,
-Adafruit Industries,3006,1,I2S 3W Class D Amplifier Breakout MAX98357A,
-Ole Wolff Electronics,OWS-4021TA-4,1,Speaker 40mm 4 Ohm 3W,Solder pads: solder two wires on
-Adafruit Industries,1201,2,Vibrating Mini Motor Disc,One spare
 Adafruit Industries,258,1,Lithium Ion Polymer Battery 3.7V 1200mAh,Ships ground only
 Adam Tech,SW-R3-1A-A-1-2,1,Mini round rocker switch SPST 14.4mm snap-in,Power switch; case has a 14.4 mm hole for it
-onsemi,PN2222ABU,1,PN2222A NPN transistor TO-92,Any PN2222A / 2N2222A in TO-92 works
-onsemi,1N4148,1,1N4148 small-signal diode,Any 1N4148 through-hole works
-Stackpole Electronics,CF14JT1K00,1,Resistor 1k 1/4W,
 Stackpole Electronics,CF14JT330R,1,Resistor 330 ohm 1/4W,
 Panasonic,ECA-1AM102B,1,Capacitor 1000uF 10V electrolytic,Any 470-1000uF 6.3V+ works

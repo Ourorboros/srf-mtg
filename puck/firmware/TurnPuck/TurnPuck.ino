@@ -9,16 +9,16 @@
   What it does
   - Joins your Wi-Fi and connects to an MQTT relay (a free HiveMQ Cloud account works).
     The ASD-MTG app connects to the same relay, and the two talk through it.
-  - Press the big button: tells the app to pass the turn, with a short buzz and the "pass" sound.
+  - Press the big button: tells the app to pass the turn. The ring flashes white.
   - The app tells the puck the active player's colour; the ring shows it.
-  - When a turn runs long, the ring pulses, the motor vibrates and the "alert" sound plays.
+  - When a turn runs long, the ring pulses. (Timing and sounds are handled by the app.)
 
   First-time setup (and changing Wi-Fi later)
   - With no Wi-Fi saved, the puck makes its own network called "TurnPuck-ABC123"
     (password: turnpuck) and the ring circles purple. Join it from a phone; a setup page opens.
   - Pick your Wi-Fi, type its password, and fill in the relay address, username and password.
     The page also shows this puck's code (the ABC123 part). Type that code into the app.
-  - To get back to the setup page later, hold the button for 5 seconds.
+  - To get back to the setup page later, hold the button for 5 seconds (the ring fills purple).
 
   Ring colours when no game is running
     purple circling  setup mode, join the TurnPuck-... network
@@ -32,10 +32,7 @@
     asdmtg/puck/ABC123/press   puck -> app  press counter, e.g. "17"
     asdmtg/puck/ABC123/state   app -> puck  "r,g,b,mode,alert"
          mode 0 = no game, 1 = turn running, 2 = over time; alert goes up each time the puck should alert
-
-  Sounds: sounds.h holds the two sounds. Make your own with
-      python3 make_sounds.py my_pass.wav my_alert.wav
-  then upload this sketch again.
+         (this puck just pulses the ring when over time)
 */
 
 #include <WiFi.h>
@@ -43,26 +40,17 @@
 #include <WiFiManager.h>
 #include <PubSubClient.h>
 #include <Preferences.h>
-#include <ESP_I2S.h>
 #include <Adafruit_NeoPixel.h>
 #include <time.h>
-#include "sounds.h"
 #include "certs.h"
 
 // ---------- Settings you may want to change ----------
 
 const int PIN_BUTTON   = D1;   // big arcade button to GND (uses the internal pull-up)
 const int PIN_LEDS     = D2;   // NeoPixel ring DIN (through a 330 ohm resistor)
-const int PIN_MOTOR    = D3;   // vibration motor transistor (through a 1k resistor to its base)
-const int PIN_I2S_BCLK = D4;   // MAX98357A BCLK
-const int PIN_I2S_LRC  = D5;   // MAX98357A LRC
-const int PIN_I2S_DIN  = D10;  // MAX98357A DIN
 
 const int     NUM_LEDS    = 24;    // LEDs in your ring (24 for Adafruit #1586)
 const uint8_t BRIGHTNESS  = 70;    // 0-255. Keep it low on battery.
-const float   VOLUME      = 0.6f;  // 0.0-1.0
-const bool    SOUND_ON    = true;  // false = vibrate only
-const bool    PASS_SOUND  = true;  // play the "pass" sound on each press
 
 const char*    SETUP_PASSWORD = "turnpuck";  // password of the puck's own setup network (8+ characters)
 const uint16_t DEFAULT_PORT   = 8883;        // MQTT over TLS (HiveMQ Cloud)
@@ -102,77 +90,6 @@ uint32_t buttonDownAt = 0;
 bool holdHandled = false;
 uint32_t lastPressAt = 0;
 uint32_t flashUntil = 0;  // white flash after a press, until the next colour arrives
-
-// ---------- Sound (I2S amplifier, played on its own task) ----------
-
-enum SoundId : uint8_t { SOUND_ID_PASS = 1, SOUND_ID_ALERT = 2 };
-
-I2SClass i2s;
-QueueHandle_t soundQueue = nullptr;
-bool audioReady = false;
-
-void audioTask(void*) {
-  static int16_t buf[256];
-  const int32_t vol = (int32_t)(VOLUME * 256.0f);
-  uint8_t id;
-  for (;;) {
-    if (xQueueReceive(soundQueue, &id, portMAX_DELAY) != pdTRUE) continue;
-    const int16_t* data = (id == SOUND_ID_ALERT) ? SOUND_ALERT : SOUND_PASS;
-    size_t len = (id == SOUND_ID_ALERT) ? SOUND_ALERT_LEN : SOUND_PASS_LEN;
-    for (size_t i = 0; i < len; i += 256) {
-      if (uxQueueMessagesWaiting(soundQueue) > 0) break;  // a newer sound wins
-      size_t n = (len - i < 256) ? (len - i) : 256;
-      for (size_t k = 0; k < n; k++) buf[k] = (int16_t)(((int32_t)data[i + k] * vol) >> 8);
-      i2s.write((uint8_t*)buf, n * sizeof(int16_t));
-    }
-    // Push silence through so the amplifier doesn't repeat the last scrap of sound.
-    memset(buf, 0, sizeof(buf));
-    for (int k = 0; k < 8; k++) i2s.write((uint8_t*)buf, sizeof(buf));
-  }
-}
-
-void setupAudio() {
-  i2s.setPins(PIN_I2S_BCLK, PIN_I2S_LRC, PIN_I2S_DIN);
-  if (!i2s.begin(I2S_MODE_STD, SOUND_RATE, I2S_DATA_BIT_WIDTH_16BIT, I2S_SLOT_MODE_MONO)) return;
-  soundQueue = xQueueCreate(2, sizeof(uint8_t));
-  if (soundQueue == nullptr) return;
-  xTaskCreate(audioTask, "audio", 4096, nullptr, 2, nullptr);
-  audioReady = true;
-}
-
-void playSound(SoundId id) {
-  if (!SOUND_ON || !audioReady) return;
-  uint8_t v = id;
-  xQueueSend(soundQueue, &v, 0);
-}
-
-// ---------- Vibration patterns (non-blocking) ----------
-
-struct Step { uint16_t ms; bool motor; };  // ms = 0 ends the pattern
-
-const Step BUZZ_PRESS[] = { {45, true}, {0, false} };
-const Step BUZZ_ALERT[] = { {220, true}, {120, false}, {220, true}, {120, false}, {420, true}, {0, false} };
-const Step BUZZ_HOLD[]  = { {80, true}, {80, false}, {80, true}, {0, false} };
-
-const Step* pattern = nullptr;
-int patternIndex = 0;
-uint32_t stepStarted = 0;
-
-void vibrate(const Step* steps) {
-  pattern = steps;
-  patternIndex = 0;
-  stepStarted = millis();
-  digitalWrite(PIN_MOTOR, pattern[0].motor ? HIGH : LOW);
-}
-
-void updateVibration(uint32_t now) {
-  if (!pattern) return;
-  if (now - stepStarted < pattern[patternIndex].ms) return;
-  patternIndex++;
-  if (pattern[patternIndex].ms == 0) { pattern = nullptr; digitalWrite(PIN_MOTOR, LOW); return; }
-  stepStarted = now;
-  digitalWrite(PIN_MOTOR, pattern[patternIndex].motor ? HIGH : LOW);
-}
 
 // ---------- Puck code, saved settings and the setup page ----------
 
@@ -271,11 +188,7 @@ void onRelayMessage(char* topic, byte* payload, unsigned int len) {
   colR = constrain(r, 0, 255); colG = constrain(g, 0, 255); colB = constrain(b, 0, 255);
   mode = constrain(m, 0, 2);
   if (colourChanged) flashUntil = 0;
-  if (mode == 2 && alert != 0 && alert != lastAlert) {
-    vibrate(BUZZ_ALERT);
-    playSound(SOUND_ID_ALERT);
-  }
-  lastAlert = alert;
+  lastAlert = alert;  // over time just pulses the ring; the app plays the sound
 }
 
 void keepRelay(uint32_t now) {
@@ -356,13 +269,12 @@ void drawLeds(uint32_t now) {
 void onPress(uint32_t now) {
   if (now - lastPressAt < COOLDOWN_MS) return;
   lastPressAt = now;
-  vibrate(BUZZ_PRESS);
+  flashUntil = now + 250;       // quick white flash so the press is felt even when offline
   if (!mq.connected()) return;  // nothing to tell yet
 
   char text[12];
   snprintf(text, sizeof(text), "%lu", (unsigned long)++pressCount);
   mq.publish(topicPress, text, false);
-  if (PASS_SOUND) playSound(SOUND_ID_PASS);
   flashUntil = now + 600;  // cleared early when the next player's colour arrives
 }
 
@@ -376,7 +288,6 @@ void readButton(uint32_t now) {
   // Long hold: open the setup page.
   if (buttonStable == LOW && !holdHandled && now - buttonDownAt >= SETUP_HOLD_MS) {
     holdHandled = true;
-    vibrate(BUZZ_HOLD);
     if (!portalOpen) openSetupPage();
   }
 }
@@ -385,15 +296,12 @@ void readButton(uint32_t now) {
 
 void setup() {
   pinMode(PIN_BUTTON, INPUT_PULLUP);
-  pinMode(PIN_MOTOR, OUTPUT);
-  digitalWrite(PIN_MOTOR, LOW);
 
   ring.begin();
   ring.setBrightness(BRIGHTNESS);
   ring.clear();
   ring.show();
 
-  setupAudio();
   makePuckCode();
   loadSettings();
 
@@ -431,7 +339,6 @@ void loop() {
 
   keepRelay(now);
   readButton(now);
-  updateVibration(now);
   drawLeds(now);
   delay(5);
 }
