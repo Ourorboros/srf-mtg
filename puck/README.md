@@ -2,7 +2,7 @@
 
 A one-button Wi-Fi puck for ASD-MTG. The active player slaps it to pass the turn, then hands it on. The ring lights up in the next player's colour, and pulses when a turn runs past the limit. The app does all the timing and plays the sounds, so the puck is just a button and lights.
 
-The puck and the app don't connect to each other directly. Both connect over the internet to a free **relay** (an MQTT broker, such as HiveMQ Cloud) and pass messages through it. So the puck works with the app in any browser, including Safari and the Home Screen version. The puck and the iPad both need Wi-Fi with internet.
+The puck and the app don't connect to each other directly. Both connect over the internet to a free **relay** (an MQTT broker; EMQX Serverless is free) and pass messages through it. So the puck works with the app in any browser, including Safari and the Home Screen version. The puck and the iPad both need Wi-Fi with internet.
 
 What's in this folder:
 - `firmware/TurnPuck/`: the firmware (`TurnPuck.ino`) and the relay certificates (`certs.h`)
@@ -118,10 +118,15 @@ To charge, plug in USB-C with the switch **on**.
 
 ### 1. The relay (once, about 10 minutes)
 
-1. Go to **console.hivemq.cloud** and create a free account.
-2. Create a cluster on the **Serverless (free)** plan.
-3. On the cluster's **Overview**, note the **Cluster URL**. It looks like `abc123def.s1.eu.hivemq.cloud`.
-4. Under **Access Management** (sometimes called Credentials), add a username and password with permission to **publish and subscribe**. Use a long random password: anyone who has it could press your puck.
+The free **EMQX Serverless** plan needs no credit card, and its free monthly allowance is far more than a puck and a few iPads use.
+
+1. Go to **emqx.com/en/cloud** and sign up for a free account.
+2. Create a new deployment and choose **Serverless**. Pick the region nearest you.
+3. **Check the spend limit.** Leave it at **$0**, so it can never charge you.
+4. On the deployment's **Overview** page, note the **Address**. It looks like `a1b2c3d4.ala.us-east-1.emqxsl.com`.
+5. Go to **Access Control → Authentication** and add a username and password. Use a long random password: anyone who has it could press your puck.
+
+**Using HiveMQ Cloud instead?** It works too, but choose its free **Serverless** plan when you sign up, not the Starter trial, which asks for payment details. Use the **Cluster URL** as the relay address.
 
 ### 2. The puck's Wi-Fi and relay
 
@@ -129,7 +134,7 @@ To charge, plug in USB-C with the switch **on**.
 2. **Join that network** on a phone. The password is `turnpuck`. A setup page opens; if it doesn't, browse to `192.168.4.1`.
 3. **Pick your Wi-Fi.** Tap **Configure WiFi**, choose your network and type its password.
 4. **Fill in the relay details:**
-   - **Relay address:** the Cluster URL
+   - **Relay address:** the EMQX **Address** (or HiveMQ Cluster URL)
    - **Relay port:** leave it at `8883`
    - **Relay username** and **password:** the ones you created
 5. **Note the puck code.** Write down **your puck code**, shown in bold at the top of the page, then tap **Save**.
@@ -163,7 +168,7 @@ These details are saved on that device only, never in backups, and each iPad or 
 ## Troubleshooting
 
 - **Stuck on blue:** the Wi-Fi password is wrong or the signal is weak. Check that the antenna is fitted, then hold the button for 5 s to re-enter the details. The XIAO only works with **2.4 GHz** Wi-Fi.
-- **Stuck on amber:** the relay address or port is wrong, or the network blocks port 8883. Some school, office and hotel networks do.
+- **Stuck on amber:** the relay address or port is wrong, or the network blocks port 8883. The address must be the bare host name, with nothing before or after it. Some school, office and hotel networks do.
 - **The app says "Waiting for the puck":** the puck isn't on, or isn't connected to the relay yet. Check that the code in the app matches the one on the setup page.
 - **Guest Wi-Fi with a sign-in page** (hotels, cafés) won't work, because the puck can't get past the sign-in.
 - **The ring flickers:** check the 330 Ω resistor and the capacitor, and that the ring's GND goes to battery −.
@@ -172,7 +177,7 @@ These details are saved on that device only, never in backups, and each iPad or 
 
 ## Testing without the app
 
-Any MQTT tool works, such as the web client in the HiveMQ Cloud console or MQTT Explorer. Connect with your relay login, and put your puck code in place of `ABC123`:
+Any MQTT tool works, such as MQTT Explorer or MQTTX (free apps). Connect with your relay login, and put your puck code in place of `ABC123`:
 - **Presses:** subscribe to `asdmtg/puck/ABC123/#`, then press the button. A message `1`, `2`, `3`… arrives on `…/press`.
 - **Lights:** publish to `asdmtg/puck/ABC123/state`:
   - `255,0,0,1,0` for solid red

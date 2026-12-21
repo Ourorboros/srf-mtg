@@ -150,3 +150,31 @@ test.describe('Turn Puck over Wi-Fi', () => {
     await puck.stop();
   });
 });
+
+test.describe('relay addresses', () => {
+  test.beforeEach(async ({ context }) => { await mockNetwork(context); });
+  // Record the WebSocket address the app opens, without really connecting.
+  const SPY = () => {
+    window.__ws = [];
+    window.WebSocket = class { constructor(url) { window.__ws.push(url); setTimeout(() => this.onclose && this.onclose(), 10); } send() {} close() {} };
+  };
+  for (const [typed, expected] of [
+    ['abc123.ala.us-east-1.emqxsl.com', 'wss://abc123.ala.us-east-1.emqxsl.com:8084/mqtt'],      // EMQX Serverless
+    ['mqtts://abc123.ala.us-east-1.emqxsl.com:8883', 'wss://abc123.ala.us-east-1.emqxsl.com:8084/mqtt'],
+    ['abc123.s1.eu.hivemq.cloud', 'wss://abc123.s1.eu.hivemq.cloud:8884/mqtt'],                  // HiveMQ Cloud
+    ['broker.example.com:9001', 'wss://broker.example.com:9001/mqtt'],
+    ['wss://broker.example.com:443/ws', 'wss://broker.example.com:443/ws'],
+  ]) {
+    test(`“${typed}” connects to ${expected}`, async ({ page }) => {
+      await page.addInitScript(SPY);
+      await seed(page, makeState());
+      await page.goto('/#/settings');
+      await page.getByLabel('Relay address').fill(typed);
+      await page.getByLabel('Username').fill('u');
+      await page.getByLabel('Password').fill('p');
+      await page.getByLabel('Puck code').fill('ABC123');
+      await page.getByRole('button', { name: 'Connect puck' }).click();
+      await expect.poll(() => page.evaluate(() => window.__ws[0])).toBe(expected);
+    });
+  }
+});

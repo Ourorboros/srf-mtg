@@ -3,6 +3,13 @@
 Versions follow MAJOR.MINOR.PATCH: bug fixes bump PATCH, new features bump MINOR.
 The version lives in `version.js`.
 
+## 0.7.1 (December 21, 2026)
+
+### Changed
+- The Turn Puck now works with **EMQX Serverless** as the relay, as well as HiveMQ Cloud. EMQX's free plan needs no credit card. The app picks the right connection port from the relay address, so just paste the address shown in the EMQX console.
+- Puck firmware: trusts the security certificate EMQX uses. Re-upload the firmware to use EMQX.
+- The puck guide now walks through setting up EMQX.
+
 ## Puck hardware update (December 14, 2026)
 
 The website itself is unchanged, so its version stays at 0.7.0.

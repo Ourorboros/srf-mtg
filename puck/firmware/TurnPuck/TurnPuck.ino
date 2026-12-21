@@ -7,7 +7,7 @@
     - PubSubClient        (Nick O'Leary)
 
   What it does
-  - Joins your Wi-Fi and connects to an MQTT relay (a free HiveMQ Cloud account works).
+  - Joins your Wi-Fi and connects to an MQTT relay (a free EMQX Serverless account works).
     The ASD-MTG app connects to the same relay, and the two talk through it.
   - Press the big button: tells the app to pass the turn. The ring flashes white.
   - The app tells the puck the active player's colour; the ring shows it.
@@ -53,7 +53,7 @@ const int     NUM_LEDS    = 24;    // LEDs in your ring (24 for Adafruit #1586)
 const uint8_t BRIGHTNESS  = 70;    // 0-255. Keep it low on battery.
 
 const char*    SETUP_PASSWORD = "turnpuck";  // password of the puck's own setup network (8+ characters)
-const uint16_t DEFAULT_PORT   = 8883;        // MQTT over TLS (HiveMQ Cloud)
+const uint16_t DEFAULT_PORT   = 8883;        // MQTT over TLS (EMQX Serverless and HiveMQ Cloud)
 
 const uint32_t DEBOUNCE_MS   = 25;
 const uint32_t COOLDOWN_MS   = 900;    // ignore repeat presses for this long (stops double passes)
@@ -116,7 +116,7 @@ void loadSettings() {
 // Setup page fields (WiFiManager shows these under the Wi-Fi choice).
 char codeHtml[220];
 WiFiManagerParameter pInfo(codeHtml);
-WiFiManagerParameter pHost("host", "Relay address (e.g. abc123.s1.eu.hivemq.cloud)", "", 95);
+WiFiManagerParameter pHost("host", "Relay address (e.g. abc123.ala.us-east-1.emqxsl.com)", "", 95);
 WiFiManagerParameter pPort("port", "Relay port", "8883", 6);
 WiFiManagerParameter pUser("user", "Relay username", "", 63);
 WiFiManagerParameter pPass("pass", "Relay password", "", 63, "type='password'");

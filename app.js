@@ -631,7 +631,7 @@ document.addEventListener('visibilitychange', () => { if (!document.hidden && S.
 // =====================================================================
 // Turn Puck over Wi-Fi
 // The puck and this app both connect to an MQTT relay ("broker", e.g. a free
-// HiveMQ Cloud account) and talk through it. Topics, for puck code ABC123:
+// EMQX Serverless or HiveMQ Cloud account) and talk through it. Topics, for puck code ABC123:
 //   asdmtg/puck/ABC123/status  puck -> app  "online" / "offline" (retained, last will)
 //   asdmtg/puck/ABC123/press   puck -> app  press counter, e.g. "17"
 //   asdmtg/puck/ABC123/state   app -> puck  "r,g,b,mode,alert" (retained)
@@ -647,7 +647,15 @@ function brokerUrl(s) {
   if (!s) return '';
   if (/^wss?:\/\//i.test(s)) return s;
   s = s.replace(/^[a-z]+:\/\//i, '').replace(/\/.*$/, '');
-  return `wss://${s.includes(':') ? s : s + ':8884'}/mqtt`;
+  if (s.includes(':')) {
+    // A pasted MQTT port (8883) isn't the WebSocket one: drop it and use the relay's WebSocket port.
+    const [host, port] = s.split(':');
+    if (port !== '8883' && port !== '1883') return `wss://${s}/mqtt`;
+    s = host;
+  }
+  // Secure WebSocket ports: EMQX Serverless uses 8084, HiveMQ Cloud 8884.
+  const port = /\.emqxsl\.(com|cn)$/i.test(s) ? 8084 : 8884;
+  return `wss://${s}:${port}/mqtt`;
 }
 
 // A small MQTT 3.1.1 client over WebSocket: just what the puck needs (QoS 0).
@@ -1790,7 +1798,7 @@ function puckRow() {
       return el('label', { class: 'fld' }, el('span', { text: label }), inp);
     };
     box.append(el('div', { class: 'puckform' },
-      f('Relay address', 'url', { placeholder: 'e.g. abc123.s1.eu.hivemq.cloud' }),
+      f('Relay address', 'url', { placeholder: 'e.g. abc123.ala.us-east-1.emqxsl.com' }),
       f('Username', 'user'),
       f('Password', 'pass', { type: 'password' }),
       f('Puck code', 'code', { placeholder: 'shown when you set up the puck', autocapitalize: 'characters' })),
