@@ -9,13 +9,15 @@ const KEY = 'dialcounter.v2';
 const APP_VERSION = window.APP_VERSION || 'dev';
 const REPO_URL = 'https://github.com/Ourorboros/srf-mtg';
 
+// Six player colours, as far apart as possible both on screen and on the puck's LED ring:
+// the three primaries and three secondaries. A table never repeats one (max 6 players).
 const PALETTE = [
-  { name: 'Red',    css: '#9e2a26', led: [255, 20, 10] },
-  { name: 'Blue',   css: '#22508f', led: [20, 70, 255] },
-  { name: 'Green',  css: '#1d6644', led: [10, 210, 60] },
-  { name: 'Purple', css: '#5e3a8a', led: [150, 40, 255] },
-  { name: 'Gold',   css: '#9c7418', led: [255, 150, 0] },
-  { name: 'Slate',  css: '#3b404b', led: [200, 200, 200] },
+  { name: 'Red',     css: '#b3261e', led: [255, 0, 0] },
+  { name: 'Blue',    css: '#2a3fd0', led: [0, 0, 255] },
+  { name: 'Green',   css: '#1e8a3c', led: [0, 255, 0] },
+  { name: 'Magenta', css: '#a62a96', led: [255, 0, 200] },
+  { name: 'Yellow',  css: '#b08a00', led: [255, 170, 0] },
+  { name: 'Cyan',    css: '#0b9a9a', led: [0, 220, 255] },
 ];
 const FORMATS = {
   commander: { title: 'Commander', life: 40 },
@@ -108,7 +110,7 @@ function pips(ci) {
   return box;
 }
 function avatar(p) {
-  return el('span', { class: 'avatar', style: `background:${pal(p ? p.color : 5).css}`, 'aria-hidden': 'true', text: ((p && p.name) || '?').slice(0, 1).toUpperCase() });
+  return el('span', { class: 'avatar', style: `background:${p ? pal(p.color).css : '#555'}`, 'aria-hidden': 'true', text: ((p && p.name) || '?').slice(0, 1).toUpperCase() });
 }
 function bgImg(src) {
   if (!src) return null;
@@ -544,6 +546,7 @@ function undo() {
 function startGame() {
   const st = S.setup;
   const seats = st.seats.filter(s => s.playerId);
+  uniqueColours(seats);
   if (seats.length < 2) { toast('Pick at least two players.'); return; }
   const life = Math.max(1, Math.min(999, Math.round(Number(st.life) || 40)));
   const players = seats.map(s => {
@@ -917,6 +920,7 @@ function ensureSetupSeats() {
   st.seats = st.seats.filter(s => !s.playerId || playerById(s.playerId));
   while (st.seats.length < 2) st.seats.push({ playerId: null, deckId: null, color: st.seats.length });
   for (const s of st.seats) if (s.deckId && !deckById(s.deckId)) s.deckId = null;
+  uniqueColours(st.seats);
 }
 function pageNew(w) {
   ensureSetupSeats();
@@ -949,7 +953,7 @@ function pageNew(w) {
   st.seats.forEach((s, i) => {
     const taken = new Set(st.seats.filter((x, j) => j !== i && x.playerId).map(x => x.playerId));
     const sw = el('button', { class: 'swatch', type: 'button', style: `background:${pal(s.color).css}`, 'aria-label': `Seat ${i + 1} colour: ${pal(s.color).name}. Tap to change.`,
-      onclick: () => { s.color = (s.color + 1) % PALETTE.length; save(); render(); } }, String(i + 1));
+      onclick: () => { s.color = nextFreeColour(st.seats, s); save(); render(); } }, String(i + 1));
     const psel = el('select', { class: 'inp', 'aria-label': `Seat ${i + 1} player` },
       el('option', { value: '', text: 'Choose a player…' }),
       S.players.filter(p => !p.hidden).slice().sort((a, b) => a.name.localeCompare(b.name)).map(p => el('option', { value: p.id, disabled: taken.has(p.id) ? true : null, text: p.name + (taken.has(p.id) ? ' (seated)' : '') })),
@@ -974,6 +978,20 @@ function pageNew(w) {
   w.append(el('section', { class: 'panelbox' },
     el('button', { class: 'btn gold big', type: 'button', onclick: () => { ensureAudio(); startGame(); } }, 'Start game'),
     el('p', { class: 'hint', text: `Turn limit: ${S.settings.turnLimit ? clock(S.settings.turnLimit) : 'off'} · change it in Settings. Season: ${currentSeason().name}.` })));
+}
+// The next colour after this seat's that no other seat is using.
+function nextFreeColour(seats, seat) {
+  const used = new Set(seats.filter(x => x !== seat).map(x => x.color));
+  for (let k = 1; k <= PALETTE.length; k++) { const c = (seat.color + k) % PALETTE.length; if (!used.has(c)) return c; }
+  return seat.color;
+}
+// Make every seat's colour different, keeping the earlier seats' choices.
+function uniqueColours(seats) {
+  const used = new Set();
+  for (const x of seats) {
+    if (x.color == null || used.has(x.color)) { let c = 0; while (used.has(c)) c++; x.color = c; }
+    used.add(x.color);
+  }
 }
 function lastDeckFor(pid) {
   const gs = S.games.slice().sort((a, b) => b.ended - a.ended);

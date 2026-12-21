@@ -172,7 +172,7 @@ test.describe('turns', () => {
     await left.click();
     await expect(activeName(page)).toHaveText('Jo');
     // Button colour follows the active player (Jo is palette index 2, green).
-    expect(await right.evaluate(e => e.style.getPropertyValue('--pc'))).toBe('#1d6644');
+    expect(await right.evaluate(e => e.style.getPropertyValue('--pc'))).toBe('#1e8a3c');
   });
 
   test('Random first picks a starting player and hides after turn 1', async ({ page }) => {
@@ -223,5 +223,46 @@ test.describe('ending a game', () => {
     await expect(page.getByText('A game is in progress.')).toBeVisible();
     await page.getByRole('link', { name: 'Back to the game' }).click();
     await expect(page.locator('.table')).toBeVisible();
+  });
+});
+
+test.describe('player colours', () => {
+  test.beforeEach(async ({ context }) => { await mockNetwork(context); });
+
+  test('six distinct colours; tapping a seat’s colour skips ones already taken', async ({ page }) => {
+    // Seats 1-4 start red, blue, green, magenta.
+    await seed(page, makeState());
+    await page.goto('/#/new');
+    const swatch = n => page.locator('.seatrow').nth(n).locator('.swatch');
+    await expect(swatch(0)).toHaveAttribute('aria-label', /Red/);
+    await swatch(0).click();                                   // blue, green, magenta taken: goes to yellow
+    await expect(swatch(0)).toHaveAttribute('aria-label', /Yellow/);
+    await swatch(0).click();
+    await expect(swatch(0)).toHaveAttribute('aria-label', /Cyan/);
+    await swatch(0).click();                                   // wraps round, skipping taken colours
+    await expect(swatch(0)).toHaveAttribute('aria-label', /Red/);
+  });
+
+  test('a game never starts with two players the same colour', async ({ page }) => {
+    const s = makeState();
+    s.setup.seats = s.setup.seats.map(x => ({ ...x, color: 0 }));   // everyone red (e.g. old saved data)
+    await seed(page, s);
+    await startGame(page);
+    const colours = (await stored(page)).live.players.map(p => p.color);
+    expect(new Set(colours).size).toBe(colours.length);
+  });
+
+  test('all six colours look different on screen and on the ring', async ({ page }) => {
+    // Read the palette from the page by starting a 6-player game.
+    await seed(page, makeState({ n: 6, setup: { format: 'commander', life: 40, seats: Array.from({ length: 6 }, (_, i) => ({ playerId: `p${i}`, deckId: `d${i}`, color: i })) } }));
+    await startGame(page);
+    const css = await page.locator('.panel').evaluateAll(els => els.map(e => e.style.getPropertyValue('--pc')));
+    expect(new Set(css).size).toBe(6);
+    // On screen, every pair of colours should be well apart (simple RGB distance).
+    const rgb = h => [1, 3, 5].map(i => parseInt(h.slice(i, i + 2), 16));
+    for (let a = 0; a < css.length; a++) for (let b = a + 1; b < css.length; b++) {
+      const [x, y] = [rgb(css[a]), rgb(css[b])];
+      expect(Math.hypot(x[0] - y[0], x[1] - y[1], x[2] - y[2]), `${css[a]} vs ${css[b]}`).toBeGreaterThan(90);
+    }
   });
 });

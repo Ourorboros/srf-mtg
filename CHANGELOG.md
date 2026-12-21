@@ -3,6 +3,12 @@
 Versions follow MAJOR.MINOR.PATCH: bug fixes bump PATCH, new features bump MINOR.
 The version lives in `version.js`.
 
+## 0.8.0 (December 21, 2026)
+
+### Changed
+- **Six clearly different player colours:** red, blue, green, magenta, yellow and cyan. These are the furthest apart both on screen and on the puck's LED ring. They replace Purple, Gold and Slate (Slate looked almost black). Players keep their place in the list, so Purple becomes Magenta, Gold becomes Yellow and Slate becomes Cyan.
+- **No two players at a table share a colour.** Tapping a seat's colour on New game skips colours other seats already have, and a game always starts with every colour different.
+
 ## 0.7.1 (December 21, 2026)
 
 ### Changed

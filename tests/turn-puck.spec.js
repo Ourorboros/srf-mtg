@@ -61,19 +61,19 @@ test.describe('Turn Puck over Wi-Fi', () => {
     await startGame(page);
     await expect(page.locator('.passbtn').first()).toBeHidden();      // the puck replaces the side buttons
     await page.clock.runFor(1000);
-    await expect.poll(puck.last).toBe('255,20,10,1,0');              // Alex: red, turn running
+    await expect.poll(puck.last).toBe('255,0,0,1,0');                // Alex: red, turn running
 
     await puck.press();
     await expect(activeName(page)).toHaveText('Sam');
-    await expect.poll(puck.last).toBe('20,70,255,1,0');              // Sam: blue
+    await expect.poll(puck.last).toBe('0,0,255,1,0');                // Sam: blue
     await puck.repeatPress();                                        // same counter again: ignored
     await page.clock.runFor(1500);
     await expect(activeName(page)).toHaveText('Sam');
 
     await page.clock.runFor('02:05');                                // past the 2:00 limit
-    await expect.poll(puck.last).toBe('20,70,255,2,1');
+    await expect.poll(puck.last).toBe('0,0,255,2,1');
     await page.clock.runFor('01:00');
-    await expect.poll(puck.last).toBe('20,70,255,2,2');              // alert repeats every minute
+    await expect.poll(puck.last).toBe('0,0,255,2,2');                // alert repeats every minute
 
     // Ending the game turns the puck off.
     await page.getByRole('button', { name: 'End' }).click();
