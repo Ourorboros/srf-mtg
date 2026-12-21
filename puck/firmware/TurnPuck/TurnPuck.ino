@@ -20,6 +20,9 @@
     The page also shows this puck's code (the ABC123 part). Type that code into the app.
   - To get back to the setup page later, hold the button for 5 seconds (the ring fills purple).
 
+  Status messages: open Tools -> Serial Monitor at 115200 baud (with "USB CDC On Boot: Enabled")
+  to see what the puck is doing, such as why it can't reach the relay.
+
   Ring colours when no game is running
     purple circling  setup mode, join the TurnPuck-... network
     blue circling    joining Wi-Fi
@@ -90,6 +93,25 @@ uint32_t buttonDownAt = 0;
 bool holdHandled = false;
 uint32_t lastPressAt = 0;
 uint32_t flashUntil = 0;  // white flash after a press, until the next colour arrives
+
+// ---------- Status messages (Serial Monitor, 115200 baud) ----------
+
+#define LOG(...) do { Serial.printf(__VA_ARGS__); Serial.print("\n"); } while (0)
+
+const char* relayStateText(int st) {
+  switch (st) {
+    case -4: return "the relay stopped answering (timeout)";
+    case -3: return "the connection dropped";
+    case -2: return "couldn't open a secure connection (wrong address or port, port blocked, or certificate not trusted)";
+    case -1: return "disconnected";
+    case 1:  return "the relay doesn't support this MQTT version";
+    case 2:  return "the relay rejected the client id";
+    case 3:  return "the relay is unavailable";
+    case 4:  return "wrong username or password";
+    case 5:  return "not authorised (check the user's permissions)";
+    default: return "unknown problem";
+  }
+}
 
 // ---------- Puck code, saved settings and the setup page ----------
 
@@ -167,6 +189,7 @@ void setupPortal() {
 void openSetupPage() {
   char ap[24];
   snprintf(ap, sizeof(ap), "TurnPuck-%s", puckCode);
+  LOG("Setup page open: join Wi-Fi \"%s\" (password %s), then go to 192.168.4.1", ap, SETUP_PASSWORD);
   mq.disconnect();
   savedSinceOpen = false;
   wm.startConfigPortal(ap, SETUP_PASSWORD);
@@ -192,13 +215,25 @@ void onRelayMessage(char* topic, byte* payload, unsigned int len) {
 }
 
 void keepRelay(uint32_t now) {
+  static bool wifiLogged = false;
+  if (WiFi.status() != WL_CONNECTED) { wifiLogged = false; }
   if (portalOpen || WiFi.status() != WL_CONNECTED || relayHost[0] == '\0') return;
+  if (!wifiLogged) { LOG("Wi-Fi connected, IP address %s", WiFi.localIP().toString().c_str()); wifiLogged = true; }
 
   // TLS needs the right date to check the relay's certificate.
   if (!timeReady) {
     static bool asked = false;
-    if (!asked) { configTime(0, 0, "pool.ntp.org", "time.nist.gov"); asked = true; }
-    if (time(nullptr) < 1700000000) return;
+    static uint32_t askedAt = 0, lastNote = 0;
+    if (!asked) { configTime(0, 0, "pool.ntp.org", "time.nist.gov", "time.google.com"); asked = true; askedAt = now; LOG("Setting the clock from the internet..."); }
+    if (time(nullptr) < 1700000000) {
+      if (now - askedAt < 30000) {
+        if (now - lastNote > 5000) { LOG("Still waiting for the clock (some networks block time servers)"); lastNote = now; }
+        return;
+      }
+      LOG("Clock not set after 30 s; trying the relay anyway");
+    } else {
+      LOG("Clock set");
+    }
     timeReady = true;
   }
 
@@ -210,11 +245,23 @@ void keepRelay(uint32_t now) {
   char clientId[24];
   snprintf(clientId, sizeof(clientId), "turnpuck-%s", puckCode);
   mq.setServer(relayHost, (uint16_t)atoi(relayPortText));
+  LOG("Connecting to relay %s port %s as user \"%s\"...", relayHost, relayPortText, relayUser);
   if (mq.connect(clientId, relayUser, relayPass, topicStatus, 0, true, "offline", true)) {
     mq.publish(topicStatus, "online", true);
     mq.subscribe(topicState);
-  } else if (mq.state() == MQTT_CONNECT_BAD_CREDENTIALS || mq.state() == MQTT_CONNECT_UNAUTHORIZED) {
-    loginRefused = true;  // don't hammer the relay with a wrong password
+    LOG("Connected to the relay. Puck code %s is online.", puckCode);
+  } else {
+    int st = mq.state();
+    char tlsError[120] = "";
+    net.lastError(tlsError, sizeof(tlsError));
+    LOG("Relay connection failed: %s (code %d)", relayStateText(st), st);
+    if (tlsError[0]) LOG("  Secure connection detail: %s", tlsError);
+    if (st == MQTT_CONNECT_BAD_CREDENTIALS || st == MQTT_CONNECT_UNAUTHORIZED) {
+      loginRefused = true;  // don't hammer the relay with a wrong password
+      LOG("  Hold the button for 5 s to fix the username or password.");
+    } else {
+      LOG("  Trying again in %lu s", (unsigned long)(RETRY_MS / 1000));
+    }
   }
 }
 
@@ -295,6 +342,8 @@ void readButton(uint32_t now) {
 // ---------- Main ----------
 
 void setup() {
+  Serial.begin(115200);
+  delay(300);
   pinMode(PIN_BUTTON, INPUT_PULLUP);
 
   ring.begin();
@@ -304,6 +353,9 @@ void setup() {
 
   makePuckCode();
   loadSettings();
+  LOG("");
+  LOG("Turn Puck starting. Puck code: %s", puckCode);
+  LOG("Saved relay: %s port %s user \"%s\"", relayHost[0] ? relayHost : "(none)", relayPortText, relayUser);
 
   net.setCACert(ROOT_CAS);
   net.setHandshakeTimeout(15);
@@ -318,9 +370,11 @@ void setup() {
   snprintf(ap, sizeof(ap), "TurnPuck-%s", puckCode);
   // Joins saved Wi-Fi; with none saved (or no relay set), opens the setup network instead.
   if (relayHost[0] == '\0') {
+    LOG("No relay saved yet: setup page open. Join Wi-Fi \"%s\" (password %s), then go to 192.168.4.1", ap, SETUP_PASSWORD);
     wm.startConfigPortal(ap, SETUP_PASSWORD);
     portalOpen = true;
   } else if (!wm.autoConnect(ap, SETUP_PASSWORD)) {
+    LOG("Couldn't join the saved Wi-Fi: setup page open. Join \"%s\" (password %s)", ap, SETUP_PASSWORD);
     portalOpen = true;  // autoConnect started the setup network
   }
 }
@@ -334,6 +388,7 @@ void loop() {
     if (savedSinceOpen && WiFi.status() == WL_CONNECTED && relayHost[0] != '\0') {
       wm.stopConfigPortal();
       portalOpen = false;
+      LOG("Setup saved, leaving setup mode");
     }
   }
 
